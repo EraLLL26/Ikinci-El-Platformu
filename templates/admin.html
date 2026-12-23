@@ -1,0 +1,247 @@
+{% extends "base.html" %}
+{% block title %}Yönetim Paneli — ERİK{% endblock %}
+
+{% block content %}
+<div class="section-header">
+  <div>
+    <h1 class="section-title">Yönetim Paneli</h1>
+    <p class="field-hint">Kullanıcı satış raporları, kategoriler, sohbet yasaklı kelime filtresi ve şikayet yönetimi</p>
+  </div>
+  <span class="badge badge-green">Yönetici Yetkisi (Admin)</span>
+</div>
+
+<!-- Hızlı Geçiş Menüsü -->
+<nav class="admin-nav-pills" aria-label="Admin bölümleri">
+  <a href="#ozet">Özet KPI</a>
+  <a href="#kullanicilar">Kullanıcı Satış Raporları</a>
+  <a href="#kategoriler">Kategoriler</a>
+  <a href="#kategori-rapor">Kategori Satışları</a>
+  <a href="#yasakli-kelimeler">Yasaklı Kelimeler</a>
+  <a href="#sikayetler">Şikayetler</a>
+</nav>
+
+<!-- Özet KPI Kartları -->
+<div class="stats-grid" id="ozet">
+  <div class="stat-box dark">
+    <div class="stat-label">Toplam Kullanıcı</div>
+    <div class="stat-value">{{ stats.total_users if stats else 0 }}</div>
+  </div>
+  <div class="stat-box">
+    <div class="stat-label">Toplam Satış Hacmi</div>
+    <div class="stat-value" style="color:var(--erik-primary);">{{ "{:,.0f}".format(stats.total_volume if stats and stats.total_volume else 0)|replace(",", ".") }} ₺</div>
+  </div>
+  <div class="stat-box">
+    <div class="stat-label">Aktif İlanlar</div>
+    <div class="stat-value">{{ stats.active_listings if stats else 0 }}</div>
+  </div>
+  <div class="stat-box danger">
+    <div class="stat-label">Engellenen Hesaplar</div>
+    <div class="stat-value" style="color:var(--danger);">{{ stats.banned_users if stats else 0 }}</div>
+  </div>
+  <div class="stat-box warning">
+    <div class="stat-label">Açık Şikayetler</div>
+    <div class="stat-value" style="color:var(--warning);">{{ stats.open_reports if stats else 0 }}</div>
+  </div>
+</div>
+
+<!-- 1. Kullanıcı Satış Raporları & Engelleme Yönetimi -->
+<div class="card" id="kullanicilar">
+  {% set active_filter = request.args.get('filter', 'all') %}
+  <div class="section-header" style="margin-bottom:12px;">
+    <h2 class="card-title">Kullanıcı Satış Raporları ve Hesap Yönetimi</h2>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+      <form action="/admin" method="GET" class="admin-search-form" data-testid="admin-user-search-form">
+        <input type="hidden" name="filter" value="{{ active_filter }}">
+        <input
+          id="adminUserSearch"
+          type="search"
+          name="q"
+          value="{{ request.args.get('q', '') }}"
+          placeholder="Ad veya e-posta ara..."
+          data-testid="admin-user-search"
+        >
+        <button type="submit" class="btn btn-outline btn-sm">Ara</button>
+      </form>
+      <a href="/admin?filter=all" class="btn {{ 'btn-dark' if active_filter != 'banned' else 'btn-outline' }} btn-sm">Tümü</a>
+      <a href="/admin?filter=banned" class="btn {{ 'btn-danger' if active_filter == 'banned' else 'btn-outline' }} btn-sm">Sadece Engellenenler</a>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table data-testid="admin-users-table">
+      <thead>
+        <tr>
+          <th>Kullanıcı</th>
+          <th>E-posta</th>
+          <th>Satış Adedi</th>
+          <th>Toplam Ciro (₺)</th>
+          <th>Puan</th>
+          <th>Durum</th>
+          <th>İşlem</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in users %}
+          <tr>
+            <td><strong>{{ u.full_name }}</strong></td>
+            <td>{{ u.email }}</td>
+            <td>{{ u.sold_count or 0 }} Satış</td>
+            <td><strong>{{ "{:,.0f}".format(u.total_sales or 0)|replace(",", ".") }} ₺</strong></td>
+            <td>★ {{ u.avg_rating or '-' }}</td>
+            <td>
+              <span class="badge {{ 'badge-danger' if u.is_banned else 'badge-green' }}">
+                {{ 'Engelli' if u.is_banned else 'Aktif' }}
+              </span>
+            </td>
+            <td>
+              {% if u.role != 'admin' %}
+                <form action="/admin/users/{{ u.id }}/toggle-ban" method="POST">
+                  <button type="submit" class="btn {{ 'btn-outline' if u.is_banned else 'btn-danger' }} btn-sm">
+                    {{ 'Engeli Kaldır' if u.is_banned else 'Hesabı Engelle' }}
+                  </button>
+                </form>
+              {% else %}
+                <span class="badge badge-green">Admin</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="7" style="text-align:center; color:var(--text-muted);">Kayıt bulunamadı.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="detail-grid">
+  <!-- 2. Kategori Oluşturma & Kategori Satış Raporu -->
+  <div>
+    <div class="card" id="kategoriler">
+      <h2 class="card-title" style="margin-bottom:12px;">Yeni Kategori Oluştur &amp; Yönet</h2>
+      <form action="/admin/categories" method="POST" style="margin-bottom:14px;" data-testid="admin-category-form">
+        <div class="form-row-2" style="gap:8px; margin-bottom:8px;">
+          <input type="text" name="name" required minlength="2" maxlength="40" placeholder="Örn. Motosiklet & Araç">
+          <input type="color" name="color" value="#22A53B" title="Kategori rengi" style="width:100%; height:42px; padding:4px; border:1.5px solid var(--border); border-radius:var(--radius-sm); background:#fff; cursor:pointer;">
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm">+ Kategori Oluştur</button>
+      </form>
+      <div class="chip-list">
+        {% for cat in categories %}
+          {% set cat_name = cat if cat is string else cat.name %}
+          {% set cat_color = cat.color if (cat is not string and cat.color is defined and cat.color) else '#22A53B' %}
+          {% if cat is not string and cat.id is defined %}
+            <form action="/admin/categories/{{ cat.id }}/delete" method="POST" style="display:inline;">
+              <span class="badge badge-green">
+                <span class="color-dot" style="background:{{ cat_color }};"></span>
+                {{ cat_name }}
+                <button type="submit" class="chip-remove-btn" title="Kategoriyi Sil">×</button>
+              </span>
+            </form>
+          {% else %}
+            <span class="badge badge-green">{{ cat_name }}</span>
+          {% endif %}
+        {% else %}
+          <span class="field-hint">Henüz özel kategori eklenmedi.</span>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="card" id="kategori-rapor">
+      <h2 class="card-title" style="margin-bottom:12px;">Kategori Bazlı Satış Raporu</h2>
+      {% set max_cat_vol = (category_report | map(attribute='total_volume') | max) if category_report else 1 %}
+      <table>
+        <thead>
+          <tr>
+            <th>Kategori</th>
+            <th>Satış</th>
+            <th>Toplam Hacim</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in category_report %}
+            {% set pct = ((row.total_volume / max_cat_vol) * 100) if max_cat_vol else 0 %}
+            <tr>
+              <td>
+                <strong>{{ row.category }}</strong>
+                <div class="progress-track">
+                  <div class="progress-fill" style="width:{{ pct|int }}%;"></div>
+                </div>
+              </td>
+              <td>{{ row.sold_count }}</td>
+              <td><strong>{{ "{:,.0f}".format(row.total_volume or 0)|replace(",", ".") }} ₺</strong></td>
+            </tr>
+          {% else %}
+            <tr><td colspan="3" style="text-align:center; color:var(--text-muted);">Henüz satış verisi yok.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 3. Sohbet Yasaklı Kelime Filtresi & Şikayetler -->
+  <div>
+    <div class="card" id="yasakli-kelimeler">
+      <div class="section-header" style="margin-bottom:10px;">
+        <h2 class="card-title">Sohbet Yasaklı Kelimeler Filtresi</h2>
+        {% if stats and stats.blocked_messages is defined %}
+          <span class="badge badge-danger">{{ stats.blocked_messages }} engellenen mesaj</span>
+        {% endif %}
+      </div>
+      <form action="/admin/banned-words" method="POST" style="display:flex; gap:8px; margin-bottom:14px;" data-testid="admin-banned-word-form">
+        <input type="text" name="word" required placeholder="Yeni yasaklı kelime (Örn. kapora, iban)...">
+        <button type="submit" class="btn btn-primary btn-sm">+ Ekle</button>
+      </form>
+      <div class="chip-list">
+        {% for bw in banned_words %}
+          <form action="/admin/banned-words/{{ bw.id }}/delete" method="POST" style="display:inline;">
+            <span class="badge badge-danger">
+              {{ bw.word }}
+              <button type="submit" class="chip-remove-btn" title="Kelimeyi Kaldır">×</button>
+            </span>
+          </form>
+        {% else %}
+          <span class="field-hint">Henüz yasaklı kelime eklenmedi.</span>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="card" id="sikayetler">
+      <h2 class="card-title" style="margin-bottom:12px;">Şikayet Bildirimleri</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Hedef</th>
+              <th>Neden</th>
+              <th>Durum</th>
+              <th>İşlem</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for rep in reports %}
+              <tr>
+                <td>
+                  {% if rep.target_type == 'listing' %}
+                    <a href="/listings/{{ rep.target_id }}" style="font-weight:600; color:var(--erik-primary);">İlan #{{ rep.target_id }}</a>
+                  {% else %}
+                    <a href="/sellers/{{ rep.target_id }}" style="font-weight:600; color:var(--erik-primary);">Kullanıcı #{{ rep.target_id }}</a>
+                  {% endif %}
+                </td>
+                <td>{{ rep.reason }}</td>
+                <td><span class="badge badge-pending">{{ rep.status }}</span></td>
+                <td>
+                  <form action="/admin/reports/{{ rep.id }}/resolve" method="POST">
+                    <button type="submit" class="btn btn-primary btn-sm">Çözüldü</button>
+                  </form>
+                </td>
+              </tr>
+            {% else %}
+              <tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Açık şikayet yok.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Kayıt Ol — ERİK{% endblock %}
+
+{% block content %}
+<div class="auth-wrapper">
+  <div class="auth-card">
+    <div class="auth-header">
+      <img class="auth-logo-img" src="{{ url_for('static', filename='img/erik-logo.png') }}" alt="ERİK İkinci El Platformu">
+      <h1>Yeni Hesap Oluştur</h1>
+      <p>ERİK topluluğuna katıl, hemen alım-satıma başla.</p>
+    </div>
+    <form action="/register" method="POST" data-testid="register-form">
+      <div class="form-group">
+        <label for="full_name">Ad Soyad *</label>
+        <input id="full_name" type="text" name="full_name" minlength="2" maxlength="80" required placeholder="Adınız Soyadınız">
+      </div>
+      <div class="form-group">
+        <label for="email">E-posta Adresi *</label>
+        <input id="email" type="email" name="email" required autocomplete="email" placeholder="ornek@mail.com">
+      </div>
+      <div class="form-group">
+        <label for="phone">Telefon (İsteğe bağlı)</label>
+        <input id="phone" type="tel" name="phone" placeholder="05XX XXX XX XX">
+      </div>
+      <div class="form-group">
+        <label for="password">Şifre *</label>
+        <input id="password" type="password" name="password" minlength="6" required autocomplete="new-password" placeholder="En az 6 karakter">
+      </div>
+      <div class="form-group">
+        <label for="password_confirm">Şifre Tekrar *</label>
+        <input id="password_confirm" type="password" name="password_confirm" minlength="6" required autocomplete="new-password" placeholder="Şifrenizi tekrar girin">
+      </div>
+      <button type="submit" class="btn btn-primary btn-block" style="margin-top:8px;" data-testid="register-submit">Kayıt Ol</button>
+    </form>
+    <div class="auth-footer">Zaten üye misin? <a href="/login">Giriş Yap</a></div>
+  </div>
+</div>
+{% endblock %}

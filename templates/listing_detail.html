@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block title %}{{ listing.title }} — ERİK{% endblock %}
+
+{% block content %}
+<div class="breadcrumb">
+  <a href="/">Ana Sayfa</a> / <a href="/?category={{ listing.category|urlencode }}">{{ listing.category }}</a> / <strong>{{ listing.title }}</strong>
+</div>
+
+<div class="detail-grid">
+  <div>
+    {% set gallery = (listing.images[:5]) if listing.images else ([listing.image_url] if listing.image_url else []) %}
+    {% if gallery|length > 1 %}
+      <div class="gallery-wrap" data-testid="listing-gallery">
+        {% for img in gallery %}
+          <input type="radio" name="gallery_photo" id="gal-{{ loop.index }}" class="gallery-radio" {{ 'checked' if loop.first else '' }}>
+        {% endfor %}
+        <div class="detail-image-box">
+          {% for img in gallery %}
+            {% set img_url = img if img is string else img.url %}
+            <img src="{{ img_url }}" alt="{{ listing.title }} - {{ loop.index }}" class="gallery-slide gallery-slide-{{ loop.index }}">
+          {% endfor %}
+        </div>
+        <div class="gallery-thumbs" data-testid="listing-gallery-thumbs">
+          {% for img in gallery %}
+            {% set img_url = img if img is string else img.url %}
+            <label for="gal-{{ loop.index }}" class="gallery-thumb-btn" aria-label="Fotoğraf {{ loop.index }}">
+              <img src="{{ img_url }}" alt="{{ listing.title }} - küçük görsel {{ loop.index }}">
+            </label>
+          {% endfor %}
+        </div>
+      </div>
+    {% else %}
+      <div class="detail-image-box">
+        {% if gallery %}
+          {% set first_img = gallery[0] if gallery[0] is string else gallery[0].url %}
+          <img src="{{ first_img }}" alt="{{ listing.title }}">
+        {% else %}
+          <span style="font-size:4.2rem;" aria-hidden="true">&#127823;</span>
+        {% endif %}
+      </div>
+    {% endif %}
+
+    <div class="card" style="margin-top:20px;">
+      <h2 class="card-title" style="margin-bottom:10px;">İlan Açıklaması</h2>
+      <p style="white-space:pre-line;">{{ listing.description }}</p>
+    </div>
+
+    {% if current_user and current_user.id != listing.seller_id %}
+      <div class="card">
+        <details>
+          <summary style="cursor:pointer; font-weight:600; color:var(--danger);">Bu ilanı şikayet et</summary>
+          <form action="/reports" method="POST" style="margin-top:12px;">
+            <input type="hidden" name="target_type" value="listing">
+            <input type="hidden" name="target_id" value="{{ listing.id }}">
+            <div class="form-group">
+              <label for="report-reason">Şikayet Nedeni</label>
+              <textarea id="report-reason" name="reason" rows="2" required placeholder="Uygunsuz içerik, sahte ilan veya şüpheli fiyat..."></textarea>
+            </div>
+            <button type="submit" class="btn btn-danger btn-sm">Şikayeti Gönder</button>
+          </form>
+        </details>
+      </div>
+    {% endif %}
+  </div>
+
+  <div>
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <span class="badge {{ 'badge-sold' if listing.status == 'sold' else 'badge-green' }}">
+          {{ 'Satıldı' if listing.status == 'sold' else 'Satışta' }}
+        </span>
+        <span style="font-size:0.84rem; color:var(--text-muted);">{{ listing.city }} • {{ listing.created_at }}</span>
+      </div>
+
+      <h1 style="font-size:1.45rem; color:var(--erik-dark); margin-bottom:8px;">{{ listing.title }}</h1>
+      <div style="font-size:1.9rem; font-weight:900; color:var(--erik-primary); margin-bottom:14px;">
+        {{ "{:,.0f}".format(listing.price or 0)|replace(",", ".") }} ₺
+      </div>
+
+      {% if listing.status == 'sold' %}
+        <div class="alert alert-warning">Bu ürün satılmıştır. Yeni teklif veya satın alma yapılamaz.</div>
+      {% elif current_user and current_user.id == listing.seller_id %}
+        <div class="action-stack">
+          <a href="/listings/{{ listing.id }}/edit" class="btn btn-primary btn-block">İlanı Düzenle</a>
+          <form action="/listings/{{ listing.id }}/delete" method="POST">
+            <button type="submit" class="btn btn-danger btn-block" data-testid="btn-delete-listing">İlanı Sil</button>
+          </form>
+        </div>
+      {% else %}
+        <div class="action-stack">
+          <a href="/checkout/{{ listing.id }}" class="btn btn-iyzico btn-block" data-testid="btn-buy-now">
+            iyzico Güvenli Ödeme ile Hemen Al
+          </a>
+          <a href="/chat/start/{{ listing.id }}" class="btn btn-dark btn-block" data-testid="btn-start-chat">
+            Satıcıyla Sohbet Et
+          </a>
+          <form action="/favorites/{{ listing.id }}/toggle" method="POST">
+            <button type="submit" class="btn btn-outline btn-block" data-testid="btn-toggle-fav">
+              {{ 'Favorilerden Çıkar ♥' if listing.is_favorite else 'Favorilere Ekle ♡' }}
+            </button>
+          </form>
+        </div>
+
+        <hr style="border:none; border-top:1px solid var(--border); margin:18px 0;">
+        <form action="/listings/{{ listing.id }}/offers" method="POST" data-testid="offer-form">
+          <div class="form-group">
+            <label for="offer-amount">Fiyat Teklifi Gönder (₺)</label>
+            <input id="offer-amount" type="number" name="offered_price" min="1" step="1" required placeholder="Örn. {{ ((listing.price or 100) * 0.9)|int }}">
+          </div>
+          <button type="submit" class="btn btn-outline btn-block" data-testid="btn-send-offer">Teklif Gönder</button>
+        </form>
+
+        <div class="trust-note">
+          <span aria-hidden="true">&#128737;</span>
+          <div><strong>iyzico Alıcı Koruması:</strong> Ödemeniz ürün size ulaşıp onaylanana kadar güvende tutulur.</div>
+        </div>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:12px;">
+        <div style="display:flex; align-items:center; gap:12px;">
+          <span class="avatar-circle" style="width:44px; height:44px; font-size:1.1rem;">
+            {{ listing.seller_name[0]|upper if listing.seller_name else 'S' }}
+          </span>
+          <div>
+            <div style="font-weight:700; color:var(--erik-dark);">{{ listing.seller_name }}</div>
+            <div style="font-size:0.84rem; color:var(--text-muted);">★ {{ listing.seller_rating or 'Yeni Satıcı' }} • {{ listing.city }}</div>
+          </div>
+        </div>
+        <a href="/sellers/{{ listing.seller_id }}" class="btn btn-outline btn-sm">Profili Gör</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

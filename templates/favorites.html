@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Favorilerim — ERİK{% endblock %}
+
+{% block content %}
+<div class="section-header">
+  <h1 class="section-title">Favorilerim ({{ favorites|length if favorites else 0 }})</h1>
+  <span style="font-size:0.88rem; color:var(--text-muted);">Öncelik sıranızı yukarı/aşağı butonlarıyla düzenleyebilirsiniz.</span>
+</div>
+
+{% if favorites %}
+  <div style="display:flex; flex-direction:column; gap:12px;" data-testid="favorites-list">
+    {% for fav in favorites %}
+      <div class="card" style="margin-bottom:0; display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;">
+        <div style="display:flex; align-items:center; gap:14px;">
+          <span class="badge badge-green">#{{ loop.index }}</span>
+          <div>
+            <a href="/listings/{{ fav.listing_id }}" style="font-weight:700; font-size:1.05rem; color:var(--erik-dark);">
+              {{ fav.title }}
+            </a>
+            <div style="font-size:0.88rem; color:var(--text-muted);">
+              {{ "{:,.0f}".format(fav.price or 0)|replace(",", ".") }} ₺ • {{ fav.city }}
+            </div>
+          </div>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <form action="/favorites/{{ fav.listing_id }}/reorder" method="POST">
+            <input type="hidden" name="direction" value="up">
+            <button type="submit" class="btn btn-outline btn-sm" {{ 'disabled' if loop.first else '' }}>↑ Yukarı</button>
+          </form>
+          <form action="/favorites/{{ fav.listing_id }}/reorder" method="POST">
+            <input type="hidden" name="direction" value="down">
+            <button type="submit" class="btn btn-outline btn-sm" {{ 'disabled' if loop.last else '' }}>↓ Aşağı</button>
+          </form>
+          <form action="/favorites/{{ fav.listing_id }}/toggle" method="POST">
+            <button type="submit" class="btn btn-danger btn-sm">Çıkar</button>
+          </form>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="empty-state">
+    <h3>Favori listeniz henüz boş.</h3>
+    <p style="margin:8px 0 16px;">Beğendiğiniz ilanların üzerindeki kalp ikonuna tıklayarak buraya ekleyebilirsiniz.</p>
+    <a href="/" class="btn btn-primary">İlanları Keşfet</a>
+  </div>
+{% endif %}
+{% endblock %}

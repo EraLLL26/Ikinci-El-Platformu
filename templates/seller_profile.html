@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}{{ seller.full_name }} — Satıcı Profili | ERİK{% endblock %}
+
+{% block content %}
+<div class="card" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px;">
+  <div style="display:flex; align-items:center; gap:16px;">
+    <span class="avatar-circle" style="width:58px; height:58px; font-size:1.5rem;">
+      {{ seller.full_name[0]|upper if seller.full_name else 'S' }}
+    </span>
+    <div>
+      <h1 style="font-size:1.45rem; color:var(--erik-dark);">{{ seller.full_name }}</h1>
+      <div style="font-size:0.9rem; color:var(--text-muted);">
+        Ortalama Puan: <strong style="color:var(--erik-primary);">★ {{ seller.avg_rating or 'Henüz puanlanmadı' }}</strong>
+        ({{ reviews|length if reviews else 0 }} değerlendirme)
+      </div>
+    </div>
+  </div>
+  {% if current_user and current_user.id != seller.id %}
+    <details>
+      <summary class="btn btn-outline btn-sm" style="color:var(--danger); border-color:#F5C2C0;">Satıcıyı Şikayet Et</summary>
+      <form action="/reports" method="POST" style="margin-top:10px; min-width:260px;">
+        <input type="hidden" name="target_type" value="user">
+        <input type="hidden" name="target_id" value="{{ seller.id }}">
+        <div class="form-group"><textarea name="reason" rows="2" required placeholder="Şikayet nedeniniz..."></textarea></div>
+        <button type="submit" class="btn btn-danger btn-sm">Gönder</button>
+      </form>
+    </details>
+  {% endif %}
+</div>
+
+<div class="detail-grid">
+  <div>
+    <h2 style="font-size:1.2rem; color:var(--erik-dark); margin-bottom:14px;">Satıcının İlanları</h2>
+    {% if seller_listings %}
+      <div class="listings-grid">
+        {% for item in seller_listings %}
+          <article class="listing-card">
+            <a href="/listings/{{ item.id }}" class="listing-thumb">
+              {% if item.image_url %}
+                <img src="{{ item.image_url }}" alt="{{ item.title }}" loading="lazy">
+              {% else %}
+                <span aria-hidden="true">&#127823;</span>
+              {% endif %}
+            </a>
+            <div class="listing-body">
+              <div class="listing-price">{{ "{:,.0f}".format(item.price or 0)|replace(",", ".") }} ₺</div>
+              <a href="/listings/{{ item.id }}" class="listing-title">{{ item.title }}</a>
+              <div class="listing-meta"><span>{{ item.city }}</span><span>{{ 'Satıldı' if item.status == 'sold' else 'Satışta' }}</span></div>
+            </div>
+          </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="empty-state">Satıcının aktif ilanı bulunmuyor.</div>
+    {% endif %}
+  </div>
+
+  <div>
+    <div class="card" id="review-form">
+      <h2 class="card-title" style="margin-bottom:12px;">Satıcıyı Değerlendir</h2>
+      {% if can_review %}
+        <form action="/sellers/{{ seller.id }}/reviews" method="POST">
+          <div class="form-group">
+            <label for="rating">Puan (1-5)</label>
+            <select id="rating" name="rating" required>
+              <option value="5">5 - Mükemmel</option>
+              <option value="4">4 - İyi</option>
+              <option value="3">3 - Orta</option>
+              <option value="2">2 - Zayıf</option>
+              <option value="1">1 - Kötü</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="comment">Yorumunuz</label>
+            <textarea id="comment" name="comment" rows="3" required placeholder="Alışveriş deneyiminizi paylaşın..."></textarea>
+          </div>
+          <button type="submit" class="btn btn-primary btn-block">Değerlendirmeyi Yayınla</button>
+        </form>
+      {% else %}
+        <p style="font-size:0.88rem; color:var(--text-muted);">
+          Yalnızca bu satıcıdan tamamlanmış bir alışverişi bulunan kullanıcılar değerlendirme yapabilir.
+        </p>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <h2 class="card-title" style="margin-bottom:12px;">Alıcı Yorumları</h2>
+      {% for rev in reviews %}
+        <div style="padding:10px 0; border-bottom:1px solid var(--border);">
+          <div style="display:flex; justify-content:space-between; font-size:0.88rem;">
+            <strong>{{ rev.reviewer_name }}</strong>
+            <span style="color:var(--erik-primary); font-weight:700;">★ {{ rev.rating }}/5</span>
+          </div>
+          <p style="font-size:0.9rem; margin-top:4px;">{{ rev.comment }}</p>
+        </div>
+      {% else %}
+        <p style="font-size:0.9rem; color:var(--text-muted);">Henüz yorum yapılmamış.</p>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

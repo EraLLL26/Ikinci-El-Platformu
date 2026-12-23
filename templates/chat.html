@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Mesajlarım — ERİK{% endblock %}
+
+{% block content %}
+<h1 class="section-title" style="margin-bottom:16px;">Sohbetler</h1>
+
+<div class="chat-layout">
+  <aside class="chat-sidebar">
+    <div style="padding:14px 16px; border-bottom:1px solid var(--border); font-weight:700; color:var(--erik-dark);">
+      Konuşmalarım
+    </div>
+    {% if conversations %}
+      {% for conv in conversations %}
+        <a href="/chat/{{ conv.id }}" class="chat-thread-item {{ 'active' if active_conversation and active_conversation.id == conv.id else '' }}">
+          <div style="font-weight:700; color:var(--erik-dark);">{{ conv.other_user_name }}</div>
+          <div style="font-size:0.84rem; color:var(--erik-primary);">{{ conv.listing_title }}</div>
+          <div style="font-size:0.8rem; color:var(--text-muted); margin-top:2px;">{{ conv.last_message or 'Sohbet başlatıldı' }}</div>
+        </a>
+      {% endfor %}
+    {% else %}
+      <div style="padding:20px; font-size:0.9rem; color:var(--text-muted);">Henüz bir sohbetiniz yok.</div>
+    {% endif %}
+  </aside>
+
+  <section class="chat-main">
+    {% if active_conversation %}
+      <div class="chat-header">
+        <div>
+          <strong>{{ active_conversation.other_user_name }}</strong>
+          <div style="font-size:0.84rem; color:var(--text-muted);">
+            İlan: <a href="/listings/{{ active_conversation.listing_id }}" style="color:var(--erik-primary); font-weight:600;">{{ active_conversation.listing_title }}</a>
+          </div>
+        </div>
+        {% if active_conversation.listing_status != 'sold' %}
+          <a href="/checkout/{{ active_conversation.listing_id }}" class="btn btn-iyzico btn-sm">
+            iyzico Güvenli Ödeme ile Al
+          </a>
+        {% endif %}
+      </div>
+
+      {% if filter_warning %}
+        <div class="chat-filter-notice" data-testid="chat-filter-warning">
+          &#9888; {{ filter_warning }}
+        </div>
+      {% endif %}
+
+      <div class="chat-messages" data-testid="chat-messages">
+        {% for msg in messages %}
+          <div class="msg-bubble {{ 'filtered' if msg.is_filtered else ('outgoing' if msg.sender_id == current_user.id else 'incoming') }}">
+            {{ msg.body }}
+            <span class="msg-time">{{ msg.created_at }}</span>
+          </div>
+        {% else %}
+          <p style="text-align:center; color:var(--text-muted); margin:auto;">İlk mesajınızı göndererek pazarlığa başlayın.</p>
+        {% endfor %}
+      </div>
+
+      <form class="chat-input-form" action="/chat/{{ active_conversation.id }}/messages" method="POST" data-testid="chat-form">
+        <input type="text" name="body" minlength="1" maxlength="500" required placeholder="Mesajınızı yazın (yasaklı kelimeler otomatik filtrelenir)..." autocomplete="off">
+        <button type="submit" class="btn btn-primary" data-testid="chat-send-btn">Gönder</button>
+      </form>
+    {% else %}
+      <div class="empty-state" style="margin:auto; border:none;">
+        <h3>Bir konuşma seçin</h3>
+        <p>Satıcılarla yaptığınız görüşmeler burada listelenir.</p>
+      </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
