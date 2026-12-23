@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}{{ 'İlanı Düzenle' if listing else 'Yeni İlan Ver' }} — ERİK{% endblock %}
+
+{% block content %}
+<div style="max-width:740px; margin:0 auto;">
+  <div class="card">
+    <h1 class="section-title" style="margin-bottom:6px;">
+      {{ 'İlanı Düzenle' if listing else 'Yeni İlan Oluştur' }}
+    </h1>
+    <p style="color:var(--text-muted); margin-bottom:20px; font-size:0.92rem;">
+      Ürününüzün fotoğraflarını seçin; ilk yüklenen fotoğraf kapak resmi olarak görünür.
+    </p>
+
+    <form action="{{ '/listings/' ~ listing.id ~ '/edit' if listing else '/listings/new' }}"
+          method="POST" enctype="multipart/form-data" data-testid="listing-form">
+
+      <!-- Çoklu Fotoğraf Yükleme (Saf HTML5 Form — Flask request.files.getlist("images")) -->
+      <div class="form-group">
+        <label for="images">Fotoğraf / Resim Ekle (Maks. 5 adet — JPG, PNG, WEBP)</label>
+        <div class="upload-box">
+          <div style="font-size:1.9rem; margin-bottom:4px;" aria-hidden="true">&#128247;</div>
+          <div style="font-weight:700; color:var(--erik-dark);">Birden fazla ürün fotoğrafı seçebilirsiniz</div>
+          <div class="field-hint" style="margin-top:4px;">Her görsel en fazla 5 MB • JPG, PNG veya WEBP • İlk fotoğraf kapak görseli olur</div>
+          <input
+            id="images"
+            type="file"
+            name="images"
+            accept="image/png, image/jpeg, image/webp"
+            multiple
+            class="upload-file-input"
+            data-testid="listing-images-input"
+          >
+        </div>
+
+        {% if listing and listing.images %}
+          <div style="margin-top:12px;">
+            <span class="field-hint" style="font-weight:600;">Mevcut Fotoğraflar</span>
+            <div class="upload-preview-grid">
+              {% for img in listing.images %}
+                <div class="upload-preview-item">
+                  <img src="{{ img if img is string else img.url }}" alt="Mevcut ilan fotoğrafı">
+                  {% if loop.first %}<span class="upload-cover-tag">Kapak</span>{% endif %}
+                </div>
+              {% endfor %}
+            </div>
+          </div>
+        {% endif %}
+      </div>
+
+      <div class="form-group">
+        <label for="title">İlan Başlığı *</label>
+        <input id="title" type="text" name="title" minlength="3" maxlength="100" required
+               value="{{ listing.title if listing else '' }}" placeholder="Örn. Temiz iPhone 13 128GB — Hatasız">
+      </div>
+
+      <div class="form-row-2">
+        <div class="form-group">
+          <label for="category">Kategori *</label>
+          <select id="category" name="category" required>
+            {% set default_categories = ['Elektronik', 'Ev & Yaşam', 'Giyim', 'Spor & Outdoor', 'Kitap & Hobi', 'Oyun & Konsol', 'Diğer'] %}
+            {% for cat in (categories if categories else default_categories) %}
+              {% set cat_name = cat if cat is string else cat.name %}
+              <option value="{{ cat_name }}" {{ 'selected' if listing and listing.category == cat_name else '' }}>{{ cat_name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="price">Fiyat (₺) *</label>
+          <input id="price" type="number" name="price" min="1" max="10000000" step="1" required
+                 value="{{ listing.price if listing else '' }}" placeholder="Örn. 19500">
+        </div>
+      </div>
+
+      <div class="form-row-2">
+        <div class="form-group">
+          <label for="city">Şehir *</label>
+          <input id="city" type="text" name="city" required
+                 value="{{ listing.city if listing else '' }}" placeholder="Örn. Afyonkarahisar">
+        </div>
+
+        <div class="form-group">
+          <label for="image_url">Alternatif Görsel URL (İsteğe bağlı)</label>
+          <input id="image_url" type="url" name="image_url"
+                 value="{{ listing.image_url if listing else '' }}" placeholder="https://...">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="description">Açıklama *</label>
+        <textarea id="description" name="description" rows="5" minlength="10" maxlength="2000" required
+                  placeholder="Ürünün durumu, aksesuarları, garanti veya kullanım süresi gibi detayları yazın...">{{ listing.description if listing else '' }}</textarea>
+      </div>
+
+      <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:16px;">
+        <a href="{{ '/listings/' ~ listing.id if listing else '/' }}" class="btn btn-outline">İptal</a>
+        <button type="submit" class="btn btn-primary" data-testid="listing-submit-btn">
+          {{ 'Değişiklikleri Kaydet' if listing else 'İlanı Yayınla' }}
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

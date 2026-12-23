@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}403 Yetkisiz Erişim — ERİK{% endblock %}
+
+{% block content %}
+<div class="empty-state" style="max-width:520px; margin:48px auto;" data-testid="error-403">
+  <h1 style="font-size:2.6rem; color:var(--danger); margin-bottom:8px;">403</h1>
+  <h2>Bu Sayfaya Erişim Yetkiniz Yok</h2>
+  <p style="margin:10px 0 22px;">Görüntülemeye çalıştığınız alan yalnızca yetkili kullanıcılara açıktır.</p>
+  <a href="/" class="btn btn-primary">Ana Sayfaya Dön</a>
+</div>
+{% endblock %}

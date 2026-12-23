@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}ERİK — İkinci El İlanlar{% endblock %}
+
+{% block content %}
+<section class="hero-banner">
+  <span class="droplet droplet-1" aria-hidden="true"></span>
+  <span class="droplet droplet-2" aria-hidden="true"></span>
+  <span class="droplet droplet-3" aria-hidden="true"></span>
+  <span class="droplet droplet-4" aria-hidden="true"></span>
+  <span class="droplet droplet-5" aria-hidden="true"></span>
+  <span class="droplet droplet-6" aria-hidden="true"></span>
+  <div class="hero-content">
+    <span class="hero-pill">Can Erik Tazeliğinde İkinci El</span>
+    <h1>Kullanmadığını Sat, Aradığını Pazarlıkla Al.</h1>
+    <p>Sepet karmaşası yok! Satıcıyla doğrudan mesajlaş, fiyat teklifi gönder veya iyzico Güvenli Ödeme ile tek tıkla satın al.</p>
+    <div class="hero-cta-row">
+      <a href="/listings/new" class="btn hero-cta-white">Hemen Ücretsiz İlan Ver</a>
+    </div>
+  </div>
+</section>
+
+<form class="filter-bar" action="/" method="GET" data-testid="filter-form">
+  <div class="form-group">
+    <label for="f-q">Anahtar Kelime</label>
+    <input id="f-q" type="text" name="q" value="{{ request.args.get('q', '') }}" placeholder="Ürün adı...">
+  </div>
+  <div class="form-group">
+    <label for="f-category">Kategori</label>
+    <select id="f-category" name="category">
+      <option value="">Tümü</option>
+      {% set default_categories = ['Elektronik', 'Ev & Yaşam', 'Giyim', 'Spor & Outdoor', 'Kitap & Hobi', 'Oyun & Konsol', 'Diğer'] %}
+      {% for cat in (categories if categories else default_categories) %}
+        {% set cat_name = cat if cat is string else cat.name %}
+        <option value="{{ cat_name }}" {{ 'selected' if request.args.get('category') == cat_name else '' }}>{{ cat_name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="form-group">
+    <label for="f-city">Şehir</label>
+    <input id="f-city" type="text" name="city" value="{{ request.args.get('city', '') }}" placeholder="Örn. Ankara, Afyon">
+  </div>
+  <div class="form-group">
+    <label for="f-min">Min Fiyat (₺)</label>
+    <input id="f-min" type="number" name="min_price" min="0" step="1" value="{{ request.args.get('min_price', '') }}" placeholder="0">
+  </div>
+  <div class="form-group">
+    <label for="f-max">Max Fiyat (₺)</label>
+    <input id="f-max" type="number" name="max_price" min="0" step="1" value="{{ request.args.get('max_price', '') }}" placeholder="50000">
+  </div>
+  <div class="form-group">
+    <label for="f-sort">Sıralama</label>
+    <select id="f-sort" name="sort">
+      <option value="newest" {{ 'selected' if request.args.get('sort', 'newest') == 'newest' else '' }}>En Yeni</option>
+      <option value="price_asc" {{ 'selected' if request.args.get('sort') == 'price_asc' else '' }}>Fiyat: Düşükten Yükseğe</option>
+      <option value="price_desc" {{ 'selected' if request.args.get('sort') == 'price_desc' else '' }}>Fiyat: Yüksekten Düşüğe</option>
+    </select>
+  </div>
+  <div style="display:flex; gap:8px;">
+    <button type="submit" class="btn btn-primary btn-block" data-testid="filter-submit">Filtrele</button>
+    <a href="/" class="btn btn-outline">Sıfırla</a>
+  </div>
+</form>
+
+<div class="section-header">
+  <h2 class="section-title">Güncel İlanlar</h2>
+  <span style="color:var(--text-muted); font-size:0.9rem;">{{ listings|length if listings else 0 }} ilan listeleniyor</span>
+</div>
+
+{% if listings %}
+  <div class="listings-grid" data-testid="listings-grid">
+    {% for item in listings %}
+      <article class="listing-card" data-testid="listing-card-{{ item.id }}">
+        <a href="/listings/{{ item.id }}" class="listing-thumb">
+          {% if item.image_url %}
+            <img src="{{ item.image_url }}" alt="{{ item.title }}" loading="lazy">
+          {% else %}
+            <span aria-hidden="true">&#127823;</span>
+          {% endif %}
+          <span class="badge {{ 'badge-sold' if item.status == 'sold' else 'badge-green' }} card-badge-pos">
+            {{ 'Satıldı' if item.status == 'sold' else item.category }}
+          </span>
+        </a>
+        {% if current_user %}
+          <form class="fav-float-form" action="/favorites/{{ item.id }}/toggle" method="POST">
+            <button type="submit" class="fav-circle-btn {{ 'active' if item.is_favorite else '' }}" title="Favorilere Ekle/Çıkar">
+              {{ '♥' if item.is_favorite else '♡' }}
+            </button>
+          </form>
+        {% endif %}
+        <div class="listing-body">
+          <div class="listing-price">{{ "{:,.0f}".format(item.price or 0)|replace(",", ".") }} ₺</div>
+          <a href="/listings/{{ item.id }}" class="listing-title">{{ item.title }}</a>
+          <div class="listing-meta">
+            <span>{{ item.city }}</span>
+            <span>{{ item.created_at }}</span>
+          </div>
+        </div>
+      </article>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="empty-state" data-testid="empty-listings">
+    <h3>Aradığınız kriterlere uygun ilan bulunamadı.</h3>
+    <p style="margin:8px 0 16px;">Filtreleri temizleyebilir veya ilk ilanı siz verebilirsiniz.</p>
+    <a href="/listings/new" class="btn btn-primary">+ İlan Ver</a>
+  </div>
+{% endif %}
+{% endblock %}

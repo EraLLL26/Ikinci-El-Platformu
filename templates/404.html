@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}404 Sayfa Bulunamadı — ERİK{% endblock %}
+
+{% block content %}
+<div class="empty-state" style="max-width:520px; margin:48px auto;" data-testid="error-404">
+  <h1 style="font-size:2.6rem; color:var(--erik-primary); margin-bottom:8px;">404</h1>
+  <h2>Aradığınız Sayfa Bulunamadı</h2>
+  <p style="margin:10px 0 22px;">İlan kaldırılmış veya bağlantı hatalı olabilir.</p>
+  <a href="/" class="btn btn-primary">Ana Sayfaya Dön</a>
+</div>
+{% endblock %}

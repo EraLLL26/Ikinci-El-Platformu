@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Tekliflerim — ERİK{% endblock %}
+
+{% block content %}
+<h1 class="section-title" style="margin-bottom:18px;">Fiyat Tekliflerim</h1>
+
+<div class="card">
+  <h2 class="card-title" style="margin-bottom:14px;">Gelen Teklifler (Satıcı Olarak)</h2>
+  {% if incoming_offers %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>İlan</th>
+            <th>Alıcı</th>
+            <th>Teklif Tutarı</th>
+            <th>Durum</th>
+            <th>İşlem</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for o in incoming_offers %}
+            <tr>
+              <td><a href="/listings/{{ o.listing_id }}" style="font-weight:600;">{{ o.listing_title }}</a></td>
+              <td>{{ o.buyer_name }}</td>
+              <td><strong>{{ "{:,.0f}".format(o.offered_price or 0)|replace(",", ".") }} ₺</strong></td>
+              <td>
+                <span class="badge {{ 'badge-green' if o.status == 'accepted' else ('badge-danger' if o.status == 'rejected' else 'badge-pending') }}">
+                  {{ 'Kabul Edildi' if o.status == 'accepted' else ('Reddedildi' if o.status == 'rejected' else 'Bekliyor') }}
+                </span>
+              </td>
+              <td>
+                {% if o.status == 'pending' %}
+                  <div style="display:flex; gap:6px;">
+                    <form action="/offers/{{ o.id }}/respond" method="POST">
+                      <input type="hidden" name="action" value="accept">
+                      <button type="submit" class="btn btn-primary btn-sm">Kabul Et</button>
+                    </form>
+                    <form action="/offers/{{ o.id }}/respond" method="POST">
+                      <input type="hidden" name="action" value="reject">
+                      <button type="submit" class="btn btn-danger btn-sm">Reddet</button>
+                    </form>
+                  </div>
+                {% else %}
+                  <span style="font-size:0.84rem; color:var(--text-muted);">Tamamlandı</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p style="color:var(--text-muted);">İlanlarınıza gelen bir teklif bulunmuyor.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2 class="card-title" style="margin-bottom:14px;">Gönderdiğim Teklifler (Alıcı Olarak)</h2>
+  {% if outgoing_offers %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>İlan</th>
+            <th>Teklifim</th>
+            <th>Durum</th>
+            <th>İşlem</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for o in outgoing_offers %}
+            <tr>
+              <td><a href="/listings/{{ o.listing_id }}" style="font-weight:600;">{{ o.listing_title }}</a></td>
+              <td><strong>{{ "{:,.0f}".format(o.offered_price or 0)|replace(",", ".") }} ₺</strong></td>
+              <td>
+                <span class="badge {{ 'badge-green' if o.status == 'accepted' else ('badge-danger' if o.status == 'rejected' else 'badge-pending') }}">
+                  {{ 'Kabul Edildi' if o.status == 'accepted' else ('Reddedildi' if o.status == 'rejected' else 'Bekliyor') }}
+                </span>
+              </td>
+              <td>
+                {% if o.status == 'accepted' and o.listing_status != 'sold' %}
+                  <a href="/checkout/{{ o.listing_id }}?offer_id={{ o.id }}" class="btn btn-iyzico btn-sm">
+                    iyzico ile Satın Al
+                  </a>
+                {% else %}
+                  <span style="font-size:0.84rem; color:var(--text-muted);">-</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p style="color:var(--text-muted);">Henüz bir ilana teklif göndermediniz.</p>
+  {% endif %}
+</div>
+{% endblock %}
