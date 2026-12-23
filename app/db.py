@@ -2,7 +2,6 @@ import sqlite3
 
 from flask import Flask, current_app, g
 
-
 SCHEMA_SQL = """
 PRAGMA foreign_keys = ON;
 
