@@ -5,4 +5,4 @@ hypothesis>=6.177.1
 ruff>=0.17.8
 mypy>=1.11
 playwright>=1.66.1
-pytest-playwright>=0.5
+pytest-playwright>=0.10.0
