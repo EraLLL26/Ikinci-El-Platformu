@@ -12,7 +12,7 @@ jobs:
 
     steps:
       - name: Kodu cek
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Python kur
         uses: actions/setup-python@v5
