@@ -4,5 +4,5 @@ pytest-cov>=7.1.0
 hypothesis>=6.100
 ruff>=0.17.8
 mypy>=1.11
-playwright>=1.46
+playwright>=1.66.1
 pytest-playwright>=0.5
