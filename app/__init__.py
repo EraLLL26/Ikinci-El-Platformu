@@ -4,13 +4,12 @@ from typing import Any
 
 from flask import Flask, g
 
-from app import auth, db, search
+from app import auth, db, favorites, search
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 
 
 def create_app(test_config: dict[str, Any] | None = None) -> Flask:
-    """Flask uygulamasını oluşturur ve temel ayarları yapar."""
     app = Flask(
         __name__,
         instance_relative_config=True,
@@ -32,11 +31,11 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     db.init_app(app)
     app.register_blueprint(auth.bp)
     app.register_blueprint(search.bp)
+    app.register_blueprint(favorites.bp)
     app.add_url_rule("/", endpoint="index", view_func=search.index)
 
     @app.context_processor
     def inject_nav_context() -> dict[str, Any]:
-        """Ortak üst menü (base.html) için gerekli temel değişkenleri sağlar."""
         database = db.get_db()
         categories = database.execute(
             "SELECT id, name, slug, color FROM Categories ORDER BY name"
