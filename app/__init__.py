@@ -2,9 +2,9 @@ import os
 from pathlib import Path
 from typing import Any
 
-from flask import Flask, render_template
+from flask import Flask, g, render_template
 
-from app import db
+from app import auth, db
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 
@@ -30,6 +30,7 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
 
     Path(app.instance_path).mkdir(parents=True, exist_ok=True)
     db.init_app(app)
+    app.register_blueprint(auth.bp)
 
     @app.context_processor
     def inject_nav_context() -> dict[str, Any]:
@@ -38,10 +39,37 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
         categories = database.execute(
             "SELECT id, name, slug, color FROM Categories ORDER BY name"
         ).fetchall()
+
+        current_user = g.get("user")
+        fav_count = 0
+        unread_messages = 0
+
+        if current_user is not None:
+            user_id = current_user["id"]
+
+            fav_row = database.execute(
+                "SELECT COUNT(*) AS sayi FROM Favorites WHERE user_id = ?",
+                (user_id,),
+            ).fetchone()
+            fav_count = fav_row["sayi"] if fav_row else 0
+
+            msg_row = database.execute(
+                """
+                SELECT COUNT(*) AS sayi
+                FROM Messages m
+                JOIN Conversations c ON c.id = m.conversation_id
+                WHERE (c.buyer_id = ? OR c.seller_id = ?)
+                  AND m.sender_id != ?
+                  AND m.is_read = 0
+                """,
+                (user_id, user_id, user_id),
+            ).fetchone()
+            unread_messages = msg_row["sayi"] if msg_row else 0
+
         return {
-            "current_user": None,
-            "fav_count": 0,
-            "unread_messages": 0,
+            "current_user": current_user,
+            "fav_count": fav_count,
+            "unread_messages": unread_messages,
             "categories": categories,
         }
 
