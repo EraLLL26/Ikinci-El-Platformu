@@ -2,9 +2,9 @@ import os
 from pathlib import Path
 from typing import Any
 
-from flask import Flask, g, render_template
+from flask import Flask, g
 
-from app import auth, db
+from app import auth, db, search
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 
@@ -31,6 +31,8 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     Path(app.instance_path).mkdir(parents=True, exist_ok=True)
     db.init_app(app)
     app.register_blueprint(auth.bp)
+    app.register_blueprint(search.bp)
+    app.add_url_rule("/", endpoint="index", view_func=search.index)
 
     @app.context_processor
     def inject_nav_context() -> dict[str, Any]:
@@ -72,9 +74,5 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
             "unread_messages": unread_messages,
             "categories": categories,
         }
-
-    @app.get("/")
-    def index() -> str:
-        return render_template("index.html")
 
     return app
