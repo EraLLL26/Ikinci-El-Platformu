@@ -109,6 +109,7 @@ CREATE TABLE IF NOT EXISTS Favorites (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL,
     listing_id INTEGER NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (user_id, listing_id),
     FOREIGN KEY (user_id) REFERENCES Users(id) ON DELETE CASCADE,
@@ -169,7 +170,6 @@ CREATE TABLE IF NOT EXISTS BannedWords (
 
 
 def get_db() -> sqlite3.Connection:
-    """SQLite veritabanı bağlantısını döndürür; dosya yoksa oluşturur."""
     db: sqlite3.Connection | None = g.get("db")
     if db is None:
         db_target = str(current_app.config["DATABASE"])
@@ -189,10 +189,16 @@ def close_db(error: BaseException | None = None) -> None:
         db.close()
 
 
+def _favorites_sort_order_ekle(db: sqlite3.Connection) -> None:
+    sutunlar = {str(row["name"]) for row in db.execute("PRAGMA table_info(Favorites)").fetchall()}
+    if "sort_order" not in sutunlar:
+        db.execute("ALTER TABLE Favorites ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0")
+
+
 def init_db() -> None:
-    """12 tabloyu ve 7 başlangıç kategorisini yoksa oluşturur."""
     db = get_db()
     db.executescript(SCHEMA_SQL)
+    _favorites_sort_order_ekle(db)
     db.executemany(
         "INSERT OR IGNORE INTO Categories (name, slug, color) VALUES (?, ?, ?)",
         DEFAULT_CATEGORIES,
@@ -201,7 +207,6 @@ def init_db() -> None:
 
 
 def init_app(app: Flask) -> None:
-    """Veritabanı yaşam döngüsünü ve ilk kurulumu Flask'a bağlar."""
     app.teardown_appcontext(close_db)
     with app.app_context():
         init_db()
