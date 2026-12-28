@@ -4,6 +4,7 @@ from typing import Any
 
 from flask import (
     Blueprint,
+    abort,
     flash,
     g,
     redirect,
@@ -20,8 +21,6 @@ bp = Blueprint("auth", __name__)
 
 
 def login_required(view: Callable[..., Any]) -> Callable[..., Any]:
-    """Giriş yapmamış kullanıcıyı giriş sayfasına yönlendirir."""
-
     @wraps(view)
     def kontrol(*args: Any, **kwargs: Any) -> Any:
         if g.get("user") is None:
@@ -32,9 +31,22 @@ def login_required(view: Callable[..., Any]) -> Callable[..., Any]:
     return kontrol
 
 
+def admin_required(view: Callable[..., Any]) -> Callable[..., Any]:
+    @wraps(view)
+    def kontrol(*args: Any, **kwargs: Any) -> Any:
+        user = g.get("user")
+        if user is None:
+            flash("Bu sayfaya erişmek için giriş yapmalısınız.", "danger")
+            return redirect(url_for("auth.login"))
+        if user["role"] != "admin":
+            abort(403)
+        return view(*args, **kwargs)
+
+    return kontrol
+
+
 @bp.before_app_request
 def oturumdaki_kullaniciyi_yukle() -> None:
-    """Her sayfa isteğinden önce giriş yapan kullanıcıyı g.user içine alır."""
     user_id = session.get("user_id")
     if user_id is None:
         g.user = None
@@ -57,7 +69,6 @@ def oturumdaki_kullaniciyi_yukle() -> None:
 
 
 def kullanici_adi_uret(email: str) -> str:
-    """E-postanın @ öncesi kısmından benzersiz kullanıcı adı üretir."""
     on_ek = email.split("@")[0].lower()
 
     temiz = ""
@@ -73,7 +84,6 @@ def kullanici_adi_uret(email: str) -> str:
     aday = temiz
     sayi = 1
 
-    # Aynı kullanıcı adı varsa sonuna 1, 2, 3... ekle
     while database.execute(
         "SELECT id FROM Users WHERE username = ?",
         (aday,),
@@ -86,7 +96,6 @@ def kullanici_adi_uret(email: str) -> str:
 
 @bp.route("/register", methods=["GET", "POST"])
 def register() -> Any:
-    """Yeni kullanıcı kaydı oluşturur."""
     if g.get("user") is not None:
         return redirect(url_for("index"))
 
@@ -97,7 +106,6 @@ def register() -> Any:
         password = request.form.get("password", "")
         password_confirm = request.form.get("password_confirm", "")
 
-        # Form doğrulamaları (sınır değer kontrolleri)
         if len(full_name) < 2 or len(full_name) > 80:
             flash("Ad Soyad 2 ile 80 karakter arasında olmalıdır.", "danger")
             return render_template("register.html"), 400
@@ -139,7 +147,6 @@ def register() -> Any:
         )
         database.commit()
 
-        # Kayıt olan kullanıcıyı otomatik giriş yapmış say
         session.clear()
         session["user_id"] = cursor.lastrowid
         flash("Hesabınız oluşturuldu. Hoş geldiniz!", "success")
@@ -189,7 +196,6 @@ def login() -> Any:
 
 @bp.post("/logout")
 def logout() -> Any:
-    """Kullanıcı oturumunu kapatır."""
     session.clear()
     flash("Çıkış yapıldı.", "success")
     return redirect(url_for("index"))
@@ -198,7 +204,6 @@ def logout() -> Any:
 @bp.route("/profile", methods=["GET", "POST"])
 @login_required
 def profile() -> Any:
-    """Kullanıcının profil bilgilerini günceller ve ilanlarını listeler."""
     user = g.user
     database = db.get_db()
 
