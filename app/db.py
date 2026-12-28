@@ -99,6 +99,7 @@ CREATE TABLE IF NOT EXISTS Messages (
     sender_id INTEGER NOT NULL,
     body TEXT NOT NULL,
     is_read INTEGER NOT NULL DEFAULT 0,
+    is_filtered INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (conversation_id)
         REFERENCES Conversations(id) ON DELETE CASCADE,
@@ -183,7 +184,6 @@ def get_db() -> sqlite3.Connection:
 
 
 def close_db(error: BaseException | None = None) -> None:
-    """İstek bitince veritabanı bağlantısını kapatır."""
     db: sqlite3.Connection | None = g.pop("db", None)
     if db is not None:
         db.close()
@@ -195,10 +195,17 @@ def _favorites_sort_order_ekle(db: sqlite3.Connection) -> None:
         db.execute("ALTER TABLE Favorites ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0")
 
 
+def _messages_is_filtered_ekle(db: sqlite3.Connection) -> None:
+    sutunlar = {str(row["name"]) for row in db.execute("PRAGMA table_info(Messages)").fetchall()}
+    if "is_filtered" not in sutunlar:
+        db.execute("ALTER TABLE Messages ADD COLUMN is_filtered INTEGER NOT NULL DEFAULT 0")
+
+
 def init_db() -> None:
     db = get_db()
     db.executescript(SCHEMA_SQL)
     _favorites_sort_order_ekle(db)
+    _messages_is_filtered_ekle(db)
     db.executemany(
         "INSERT OR IGNORE INTO Categories (name, slug, color) VALUES (?, ?, ?)",
         DEFAULT_CATEGORIES,
