@@ -4,7 +4,7 @@ from typing import Any
 
 from flask import Flask, g
 
-from app import admin, auth, db, favorites, listings, orders, search
+from app import admin, auth, chat, db, favorites, listings, offers, orders, search
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 
@@ -31,6 +31,8 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     db.init_app(app)
     app.register_blueprint(auth.bp)
     app.register_blueprint(listings.bp)
+    app.register_blueprint(offers.bp)
+    app.register_blueprint(chat.bp)
     app.register_blueprint(search.bp)
     app.register_blueprint(orders.bp)
     app.register_blueprint(admin.bp)
