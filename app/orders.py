@@ -8,6 +8,7 @@ from flask.typing import ResponseReturnValue
 
 from app.auth import login_required
 from app.db import get_db
+from app.notifications import bildirim_olustur
 
 bp = Blueprint("orders", __name__)
 
@@ -218,6 +219,14 @@ def _siparisi_kaydet(
         WHERE listing_id = ? AND status = 'pending'
         """,
         (listing_id,),
+    )
+    alici_adi = str(g.user["full_name"] or g.user["username"])
+    bildirim_olustur(
+        db,
+        int(listing["seller_id"]),
+        "Ürününüz satıldı",
+        f"{alici_adi}, '{listing['title']}' ilanınızı satın aldı.",
+        url_for("listings.detail", listing_id=listing_id),
     )
     db.commit()
 

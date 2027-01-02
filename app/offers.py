@@ -5,6 +5,7 @@ from flask.typing import ResponseReturnValue
 
 from app.auth import login_required
 from app.db import get_db
+from app.notifications import bildirim_olustur
 
 bp = Blueprint("offers", __name__)
 
@@ -108,7 +109,7 @@ def create_offer(listing_id: int) -> ResponseReturnValue:
 
     ilan = db.execute(
         """
-        SELECT id, seller_id, status, price
+        SELECT id, seller_id, status, price, title
         FROM Listings
         WHERE id = ? AND status != 'removed'
         """,
@@ -131,6 +132,14 @@ def create_offer(listing_id: int) -> ResponseReturnValue:
         """,
         (listing_id, user_id, tutar, mesaj),
     )
+    alici_adi = str(g.user["full_name"] or g.user["username"])
+    bildirim_olustur(
+        db,
+        int(ilan["seller_id"]),
+        "Yeni fiyat teklifi",
+        f"{alici_adi}, '{ilan['title']}' ilanınız için {tutar:,.0f} ₺ teklif gönderdi.",
+        url_for("offers.list_offers"),
+    )
     db.commit()
 
     flash("Teklifiniz satıcıya iletildi.", "success")
@@ -147,7 +156,13 @@ def respond_offer(offer_id: int) -> ResponseReturnValue:
     db = get_db()
     teklif = db.execute(
         """
-        SELECT o.id, o.status, l.seller_id, l.status AS listing_status
+        SELECT
+            o.id,
+            o.buyer_id,
+            o.status,
+            l.seller_id,
+            l.status AS listing_status,
+            l.title AS listing_title
         FROM Offers o
         JOIN Listings l ON l.id = o.listing_id
         WHERE o.id = ? AND l.status != 'removed'
@@ -165,6 +180,14 @@ def respond_offer(offer_id: int) -> ResponseReturnValue:
     db.execute(
         "UPDATE Offers SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
         (yeni_durum, offer_id),
+    )
+    durum_metni = "kabul edildi" if yeni_durum == "accepted" else "reddedildi"
+    bildirim_olustur(
+        db,
+        int(teklif["buyer_id"]),
+        f"Teklifiniz {durum_metni}",
+        f"'{teklif['listing_title']}' ilanı için verdiğiniz teklif {durum_metni}.",
+        url_for("offers.list_offers"),
     )
     db.commit()
 

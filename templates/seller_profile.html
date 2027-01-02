@@ -13,18 +13,33 @@
         Ortalama Puan: <strong style="color:var(--erik-primary);">★ {{ seller.avg_rating or 'Henüz puanlanmadı' }}</strong>
         ({{ reviews|length if reviews else 0 }} değerlendirme)
       </div>
+      <div style="font-size:0.86rem; color:var(--text-muted); margin-top:4px;" data-testid="seller-follow-stats">
+        <strong>{{ seller.follower_count or 0 }}</strong> Takipçi •
+        <strong>{{ seller.following_count or 0 }}</strong> Takip Edilen
+      </div>
     </div>
   </div>
   {% if current_user and current_user.id != seller.id %}
-    <details>
-      <summary class="btn btn-outline btn-sm" style="color:var(--danger); border-color:#F5C2C0;">Satıcıyı Şikayet Et</summary>
-      <form action="/reports" method="POST" style="margin-top:10px; min-width:260px;">
-        <input type="hidden" name="target_type" value="user">
-        <input type="hidden" name="target_id" value="{{ seller.id }}">
-        <div class="form-group"><textarea name="reason" rows="2" required placeholder="Şikayet nedeniniz..."></textarea></div>
-        <button type="submit" class="btn btn-danger btn-sm">Gönder</button>
+    <div style="display:flex; gap:10px; align-items:flex-start; flex-wrap:wrap;">
+      <form action="/sellers/{{ seller.id }}/follow" method="POST">
+        <button
+          type="submit"
+          class="btn {{ 'btn-outline' if seller.is_following else 'btn-primary' }} btn-sm"
+          data-testid="btn-toggle-follow"
+        >
+          {{ 'Takipten Çık' if seller.is_following else '+ Takip Et' }}
+        </button>
       </form>
-    </details>
+      <details>
+        <summary class="btn btn-outline btn-sm" style="color:var(--danger); border-color:#F5C2C0;">Satıcıyı Şikayet Et</summary>
+        <form action="/reports" method="POST" style="margin-top:10px; min-width:260px;">
+          <input type="hidden" name="target_type" value="user">
+          <input type="hidden" name="target_id" value="{{ seller.id }}">
+          <div class="form-group"><textarea name="reason" rows="2" required placeholder="Şikayet nedeniniz..."></textarea></div>
+          <button type="submit" class="btn btn-danger btn-sm">Gönder</button>
+        </form>
+      </details>
+    </div>
   {% endif %}
 </div>
 
