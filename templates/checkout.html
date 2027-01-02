@@ -21,7 +21,7 @@
 
       <div class="form-group">
         <label for="card_holder">Kart Üzerindeki İsim *</label>
-        <input id="card_holder" type="text" name="card_holder" required autocomplete="cc-name" placeholder="AD SOYAD">
+        <input id="card_holder" type="text" name="card_holder" minlength="2" maxlength="80" pattern="[A-Za-zÇçĞğİıÖöŞşÜü]+(\s+[A-Za-zÇçĞğİıÖöŞşÜü]+)*" title="Yalnızca harf ve boşluk giriniz." required autocomplete="cc-name" placeholder="AD SOYAD">
       </div>
 
       <div class="form-group">
@@ -31,8 +31,8 @@
 
       <div class="form-row-2">
         <div class="form-group">
-          <label for="expiry">Son Kullanma (AA/YY) *</label>
-          <input id="expiry" type="text" name="expiry" required placeholder="12/28">
+          <label for="expiry">Son Kullanma Tarihi *</label>
+          <input id="expiry" type="month" name="expiry" min="{{ min_expiry_month }}" value="{{ min_expiry_month }}" required>
         </div>
         <div class="form-group">
           <label for="cvv">CVV *</label>

@@ -18,6 +18,16 @@ REDDEDILEN_SANDBOX_KARTLARI: frozenset[str] = frozenset(
     }
 )
 
+KART_SAHIBI_DESENI = re.compile(r"^[A-Za-zÇçĞğİıÖöŞşÜü]+(?:\s+[A-Za-zÇçĞğİıÖöŞşÜü]+)*$")
+
+SIPARIS_DURUM_ETIKETLERI: dict[str, str] = {
+    "pending": "Beklemede",
+    "paid": "Ödendi",
+    "shipped": "Kargoda",
+    "completed": "Tamamlandı",
+    "cancelled": "İptal Edildi",
+}
+
 
 def _gorsel_url(image_path: str | None) -> str:
     if not image_path:
@@ -84,13 +94,26 @@ def _teklif_getir(
     return dict(row)
 
 
-def _son_kullanma_gecerli_mi(expiry: str) -> bool:
-    eslesme = re.fullmatch(r"(0[1-9]|1[0-2])/(\d{2})", expiry.strip())
-    if eslesme is None:
+def _kart_sahibi_gecerli_mi(card_holder: str) -> bool:
+    sahip = card_holder.strip()
+    if len(sahip) < 2 or len(sahip) > 80:
         return False
+    return KART_SAHIBI_DESENI.fullmatch(sahip) is not None
 
-    ay = int(eslesme.group(1))
-    yil = 2000 + int(eslesme.group(2))
+
+def _son_kullanma_gecerli_mi(expiry: str) -> bool:
+    temiz = expiry.strip()
+    ay_yil = re.fullmatch(r"(0[1-9]|1[0-2])/(\d{2})", temiz)
+    if ay_yil is not None:
+        ay = int(ay_yil.group(1))
+        yil = 2000 + int(ay_yil.group(2))
+    else:
+        yil_ay = re.fullmatch(r"(\d{4})-(0[1-9]|1[0-2])", temiz)
+        if yil_ay is None:
+            return False
+        yil = int(yil_ay.group(1))
+        ay = int(yil_ay.group(2))
+
     simdi = datetime.now()
     return (yil, ay) >= (simdi.year, simdi.month)
 
@@ -106,9 +129,8 @@ def iyzico_sandbox_odeme_dogrula(
     if len(adres) < 10 or len(adres) > 300:
         return "Teslimat adresi 10 ile 300 karakter arasında olmalıdır."
 
-    sahip = card_holder.strip()
-    if len(sahip) < 2 or len(sahip) > 80:
-        return "Kart üzerindeki isim 2 ile 80 karakter arasında olmalıdır."
+    if not _kart_sahibi_gecerli_mi(card_holder):
+        return "Kart üzerindeki isim 2-80 karakter olmalı ve yalnızca harf içermelidir."
 
     temiz_kart = re.sub(r"[\s-]+", "", card_number)
     if not re.fullmatch(r"\d{16}", temiz_kart):
@@ -118,7 +140,7 @@ def iyzico_sandbox_odeme_dogrula(
         return "iyzico Sandbox ödemesi reddedildi. Farklı bir test kartı deneyin."
 
     if not _son_kullanma_gecerli_mi(expiry):
-        return "Son kullanma tarihi geçersiz veya süresi dolmuş (AA/YY)."
+        return "Son kullanma tarihi geçersiz veya süresi dolmuş."
 
     if not re.fullmatch(r"\d{3}", cvv.strip()):
         return "CVV güvenlik kodu 3 rakamdan oluşmalıdır."
@@ -200,8 +222,8 @@ def _siparisi_kaydet(
     db.commit()
 
 
-def _siparisleri_getir(db: sqlite3.Connection, buyer_id: int) -> list[sqlite3.Row]:
-    rows: list[sqlite3.Row] = db.execute(
+def _siparisleri_getir(db: sqlite3.Connection, buyer_id: int) -> list[dict[str, Any]]:
+    rows = db.execute(
         """
         SELECT
             o.id,
@@ -220,7 +242,14 @@ def _siparisleri_getir(db: sqlite3.Connection, buyer_id: int) -> list[sqlite3.Ro
         """,
         (buyer_id,),
     ).fetchall()
-    return rows
+
+    siparisler: list[dict[str, Any]] = []
+    for row in rows:
+        veri = dict(row)
+        durum = str(veri["status"])
+        veri["status_label"] = SIPARIS_DURUM_ETIKETLERI.get(durum, durum)
+        siparisler.append(veri)
+    return siparisler
 
 
 @bp.route("/checkout/<int:listing_id>", methods=["GET", "POST"])
@@ -230,6 +259,7 @@ def checkout(listing_id: int) -> ResponseReturnValue:
     buyer_id = int(g.user["id"])
     offer_id_str = request.form.get("offer_id") or request.args.get("offer_id") or ""
     listing, offer = _odeme_on_kontrol(db, listing_id, buyer_id, offer_id_str)
+    min_expiry_month = datetime.now().strftime("%Y-%m")
 
     if request.method == "POST":
         shipping_address = request.form.get("shipping_address", "")
@@ -247,13 +277,26 @@ def checkout(listing_id: int) -> ResponseReturnValue:
         )
         if hata is not None:
             flash(hata, "danger")
-            return render_template("checkout.html", listing=listing, offer=offer), 400
+            return (
+                render_template(
+                    "checkout.html",
+                    listing=listing,
+                    offer=offer,
+                    min_expiry_month=min_expiry_month,
+                ),
+                400,
+            )
 
         _siparisi_kaydet(db, listing, offer, buyer_id, shipping_address)
         flash("Ödemeniz iyzico ile onaylandı. Siparişiniz oluşturuldu!", "success")
         return redirect(url_for("orders.order_history"))
 
-    return render_template("checkout.html", listing=listing, offer=offer)
+    return render_template(
+        "checkout.html",
+        listing=listing,
+        offer=offer,
+        min_expiry_month=min_expiry_month,
+    )
 
 
 @bp.route("/orders")

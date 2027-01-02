@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from flask import Flask
 from flask.testing import FlaskClient
 
@@ -81,6 +83,7 @@ def test_dogrudan_satin_alma_ve_cift_satis_korumasi(app: Flask, client: FlaskCli
     assert "Lenovo IdeaPad 3" in html
     assert "14.500 ₺" in html
     assert "/static/uploads/laptop.jpg" in html
+    assert datetime.now().strftime("%Y-%m") in html
 
     satis = client.post(f"/checkout/{ilan_id}", data=_gecerli_odeme_formu())
     assert satis.status_code == 302
@@ -146,9 +149,10 @@ def test_kabul_edilen_teklifle_odeme_ve_diger_tekliflerin_reddi(
     assert sayfa.status_code == 200
     assert "13.000 ₺" in sayfa.get_data(as_text=True)
 
+    guncel_ay = datetime.now().strftime("%Y-%m")
     odeme = client.post(
         f"/checkout/{ilan_id}",
-        data=_gecerli_odeme_formu(offer_id=str(kabul_teklif_id)),
+        data=_gecerli_odeme_formu(offer_id=str(kabul_teklif_id), expiry=guncel_ay),
     )
     assert odeme.status_code == 302
 
@@ -202,10 +206,15 @@ def test_kendi_ilani_olmayan_ilan_ve_kart_dogrulama_hatalari(
     hatali_durumlar = [
         {"shipping_address": "Kısa"},
         {"card_holder": "A"},
+        {"card_holder": "Ahmet 123"},
+        {"card_holder": "123456"},
+        {"card_holder": "Ali@Veli"},
         {"card_number": "12345"},
         {"card_number": "0000000000000000"},
         {"expiry": "13/29"},
         {"expiry": "01/20"},
+        {"expiry": "2020-01"},
+        {"expiry": "2029-13"},
         {"cvv": "12"},
     ]
     for hata_veri in hatali_durumlar:

@@ -27,7 +27,7 @@
               <td><a href="/sellers/{{ order.seller_id }}">{{ order.seller_name }}</a></td>
               <td><strong>{{ "{:,.0f}".format(order.total_amount or 0)|replace(",", ".") }} ₺</strong></td>
               <td>{{ order.created_at }}</td>
-              <td><span class="badge badge-green">{{ order.status }}</span></td>
+              <td><span class="badge badge-green">{{ order.status_label or order.status }}</span></td>
               <td><a href="/sellers/{{ order.seller_id }}#review-form" class="btn btn-outline btn-sm">Satıcıyı Puanla</a></td>
             </tr>
           {% endfor %}

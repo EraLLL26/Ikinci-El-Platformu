@@ -92,6 +92,7 @@
           <a href="/listings/{{ item.id }}" class="listing-title">{{ item.title }}</a>
           <div class="listing-meta">
             <span>{{ item.city }}</span>
+            <span title="Favori sayısı">♥ {{ item.favorite_count or 0 }}</span>
             <span>{{ item.created_at }}</span>
           </div>
         </div>
