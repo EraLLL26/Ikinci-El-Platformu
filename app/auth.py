@@ -47,6 +47,22 @@ def _ban_mesaji(user: sqlite3.Row) -> str:
     return "Hesabınız askıya alınmış veya pasif durumdadır."
 
 
+def _kullanici_ilanlarini_getir(
+    database: sqlite3.Connection,
+    user_id: int,
+) -> list[sqlite3.Row]:
+    satirlar: list[sqlite3.Row] = database.execute(
+        """
+        SELECT id, title, price, status, created_at
+        FROM Listings
+        WHERE seller_id = ? AND status != 'removed'
+        ORDER BY created_at DESC
+        """,
+        (user_id,),
+    ).fetchall()
+    return satirlar
+
+
 def login_required(view: Callable[..., Any]) -> Callable[..., Any]:
     @wraps(view)
     def kontrol(*args: Any, **kwargs: Any) -> Any:
@@ -233,16 +249,7 @@ def logout() -> Any:
 def profile() -> Any:
     user = g.user
     database = db.get_db()
-
-    my_listings = database.execute(
-        """
-        SELECT id, title, price, status, created_at
-        FROM Listings
-        WHERE seller_id = ? AND status != 'removed'
-        ORDER BY created_at DESC
-        """,
-        (user["id"],),
-    ).fetchall()
+    my_listings = _kullanici_ilanlarini_getir(database, int(user["id"]))
 
     if request.method == "POST":
         full_name = request.form.get("full_name", "").strip()
@@ -265,3 +272,39 @@ def profile() -> Any:
         return redirect(url_for("auth.profile"))
 
     return render_template("profile.html", my_listings=my_listings)
+
+
+@bp.post("/profile/password")
+@login_required
+def change_password() -> Any:
+    user = g.user
+    database = db.get_db()
+    my_listings = _kullanici_ilanlarini_getir(database, int(user["id"]))
+
+    current_password = request.form.get("current_password", "")
+    new_password = request.form.get("new_password", "")
+    new_password_confirm = request.form.get("new_password_confirm", "")
+
+    if not check_password_hash(user["password_hash"], current_password):
+        flash("Mevcut şifreniz hatalı.", "danger")
+        return render_template("profile.html", my_listings=my_listings), 400
+
+    if len(new_password) < 6 or len(new_password) > 128:
+        flash("Yeni şifre 6 ile 128 karakter arasında olmalıdır.", "danger")
+        return render_template("profile.html", my_listings=my_listings), 400
+
+    if new_password != new_password_confirm:
+        flash("Yeni şifreler birbiriyle eşleşmiyor.", "danger")
+        return render_template("profile.html", my_listings=my_listings), 400
+
+    if new_password == current_password:
+        flash("Yeni şifre mevcut şifrenizle aynı olamaz.", "danger")
+        return render_template("profile.html", my_listings=my_listings), 400
+
+    database.execute(
+        "UPDATE Users SET password_hash = ? WHERE id = ?",
+        (generate_password_hash(new_password), user["id"]),
+    )
+    database.commit()
+    flash("Şifreniz başarıyla güncellendi.", "success")
+    return redirect(url_for("auth.profile"))
