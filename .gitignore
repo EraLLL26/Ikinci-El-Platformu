@@ -11,3 +11,5 @@ htmlcov/
 *.sqlite3
 .env
 .DS_Store
+docs/
+static/uploads/

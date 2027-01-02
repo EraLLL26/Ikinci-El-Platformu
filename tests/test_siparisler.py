@@ -87,4 +87,6 @@ def test_siparis_gecmisi_sadece_kendi_siparislerini_listeler(
     assert "Ömer Faruk Eral" in html
     assert "7.800 ₺" in html
     assert "Satıcıyı Puanla" in html
+    assert "Tamamlandı" in html
+    assert ">completed<" not in html
     assert "Gizli Başka Sipariş" not in html

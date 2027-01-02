@@ -111,3 +111,36 @@ def test_arama_ozel_karakterde_guvenli_calisir(app: Flask, client: FlaskClient) 
 
     assert yanit.status_code == 200
     assert "Lenovo ThinkPad E14" not in html
+
+
+def test_ana_sayfada_ilan_favori_sayisi_gorunur(app: Flask, client: FlaskClient) -> None:
+    _ilanlari_ekle(app)
+    with app.app_context():
+        db = get_db()
+        db.execute(
+            "INSERT INTO Users (username, email, password_hash, full_name) "
+            "VALUES ('alici1', 'alici1@ornek.com', 'hash', 'Alıcı Bir')"
+        )
+        db.execute(
+            "INSERT INTO Users (username, email, password_hash, full_name) "
+            "VALUES ('alici2', 'alici2@ornek.com', 'hash', 'Alıcı İki')"
+        )
+        alici1_id = int(db.execute("SELECT id FROM Users WHERE username = 'alici1'").fetchone()[0])
+        alici2_id = int(db.execute("SELECT id FROM Users WHERE username = 'alici2'").fetchone()[0])
+        ilan_id = int(
+            db.execute("SELECT id FROM Listings WHERE title = 'Lenovo ThinkPad E14'").fetchone()[0]
+        )
+        db.execute(
+            "INSERT INTO Favorites (user_id, listing_id, sort_order) VALUES (?, ?, 1)",
+            (alici1_id, ilan_id),
+        )
+        db.execute(
+            "INSERT INTO Favorites (user_id, listing_id, sort_order) VALUES (?, ?, 1)",
+            (alici2_id, ilan_id),
+        )
+        db.commit()
+
+    yanit = client.get("/")
+    html = yanit.get_data(as_text=True)
+    assert yanit.status_code == 200
+    assert "♥ 2" in html

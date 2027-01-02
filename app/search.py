@@ -114,7 +114,12 @@ def ilanlari_getir(
                 SELECT 1
                 FROM Favorites f
                 WHERE f.listing_id = l.id AND f.user_id = ?
-            ) AS is_favorite
+            ) AS is_favorite,
+            (
+                SELECT COUNT(*)
+                FROM Favorites f_cnt
+                WHERE f_cnt.listing_id = l.id
+            ) AS favorite_count
         FROM Listings l
         LEFT JOIN Categories c ON c.id = l.category_id
         WHERE {where_metni}
