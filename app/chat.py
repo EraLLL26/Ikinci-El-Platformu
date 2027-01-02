@@ -6,6 +6,7 @@ from flask.typing import ResponseReturnValue
 from app.admin import metni_yasakli_kelimelerle_filtrele
 from app.auth import login_required
 from app.db import get_db
+from app.notifications import bildirim_olustur
 
 bp = Blueprint("chat", __name__)
 
@@ -180,7 +181,12 @@ def send_message(conversation_id: int) -> ResponseReturnValue:
     user_id = int(g.user["id"])
 
     konusma = db.execute(
-        "SELECT id, buyer_id, seller_id FROM Conversations WHERE id = ?",
+        """
+        SELECT c.id, c.buyer_id, c.seller_id, COALESCE(l.title, 'İlan') AS listing_title
+        FROM Conversations c
+        LEFT JOIN Listings l ON l.id = c.listing_id
+        WHERE c.id = ?
+        """,
         (conversation_id,),
     ).fetchone()
     if konusma is None:
@@ -203,6 +209,19 @@ def send_message(conversation_id: int) -> ResponseReturnValue:
     db.execute(
         "UPDATE Conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?",
         (conversation_id,),
+    )
+    alici_id = (
+        int(konusma["seller_id"])
+        if user_id == int(konusma["buyer_id"])
+        else int(konusma["buyer_id"])
+    )
+    gonderen_adi = str(g.user["full_name"] or g.user["username"])
+    bildirim_olustur(
+        db,
+        alici_id,
+        "Yeni mesajınız var",
+        f"{gonderen_adi}, '{konusma['listing_title']}' ilanı için mesaj gönderdi.",
+        url_for("chat.conversation_detail", conversation_id=conversation_id),
     )
     db.commit()
 

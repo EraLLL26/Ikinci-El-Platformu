@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Bildirimlerim — ERİK{% endblock %}
+
+{% block content %}
+<div class="section-header">
+  <h1 class="section-title">Bildirimlerim</h1>
+  {% if has_unread %}
+    <form action="/notifications/read-all" method="POST">
+      <button type="submit" class="btn btn-outline btn-sm" data-testid="btn-read-all">
+        Tümünü Okundu İşaretle
+      </button>
+    </form>
+  {% endif %}
+</div>
+
+<div class="card">
+  {% if notifications %}
+    <div style="display:flex; flex-direction:column; gap:12px;" data-testid="notifications-list">
+      {% for item in notifications %}
+        <div
+          style="display:flex; justify-content:space-between; align-items:center; gap:14px; flex-wrap:wrap; padding:12px 14px; border:1px solid var(--border); border-radius:var(--radius-sm); background:{{ 'var(--erik-soft)' if not item.is_read else '#fff' }};"
+          data-testid="notification-item-{{ item.id }}"
+        >
+          <div>
+            <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px;">
+              <strong>{{ item.title }}</strong>
+              {% if not item.is_read %}
+                <span class="badge badge-green">Yeni</span>
+              {% endif %}
+            </div>
+            <p style="font-size:0.92rem; margin:0 0 4px;">{{ item.message }}</p>
+            <span style="font-size:0.78rem; color:var(--text-muted);">{{ item.created_at }}</span>
+          </div>
+
+          <div style="display:flex; gap:8px; align-items:center;">
+            {% if item.link %}
+              <form action="/notifications/{{ item.id }}/read" method="POST">
+                <input type="hidden" name="go" value="1">
+                <button type="submit" class="btn btn-primary btn-sm">İncele</button>
+              </form>
+            {% endif %}
+            {% if not item.is_read %}
+              <form action="/notifications/{{ item.id }}/read" method="POST">
+                <button type="submit" class="btn btn-outline btn-sm">Okundu</button>
+              </form>
+            {% endif %}
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty-state" style="border:none;">
+      <h3>Henüz bildiriminiz yok.</h3>
+      <p style="margin:8px 0 16px;">Yeni teklif, mesaj, sipariş veya takipçi bildirimleri burada görünür.</p>
+      <a href="/" class="btn btn-primary">İlanlara Göz At</a>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

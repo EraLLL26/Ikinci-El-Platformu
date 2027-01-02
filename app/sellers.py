@@ -6,6 +6,7 @@ from flask.typing import ResponseReturnValue
 
 from app.auth import login_required
 from app.db import get_db
+from app.notifications import bildirim_olustur
 
 bp = Blueprint("sellers", __name__)
 
@@ -29,7 +30,17 @@ def _satici_getir(db: sqlite3.Connection, seller_id: int) -> dict[str, Any] | No
                 SELECT ROUND(AVG(sr.rating), 1)
                 FROM SellerReviews sr
                 WHERE sr.seller_id = u.id
-            ) AS avg_rating
+            ) AS avg_rating,
+            (
+                SELECT COUNT(*)
+                FROM Followers fl
+                WHERE fl.followed_id = u.id
+            ) AS follower_count,
+            (
+                SELECT COUNT(*)
+                FROM Followers fl2
+                WHERE fl2.follower_id = u.id
+            ) AS following_count
         FROM Users u
         WHERE u.id = ? AND u.is_active = 1
         """,
@@ -134,15 +145,19 @@ def _profil_sayfasi_verileri(
     reviews = _satici_yorumlari(db, seller_id)
 
     can_review = False
+    is_following = False
     aktif_kullanici = g.get("user")
     if aktif_kullanici is not None:
-        uygun_siparis = _degerlendirilebilir_siparis_id(
-            db,
-            int(aktif_kullanici["id"]),
-            seller_id,
-        )
+        aktif_id = int(aktif_kullanici["id"])
+        uygun_siparis = _degerlendirilebilir_siparis_id(db, aktif_id, seller_id)
         can_review = uygun_siparis is not None
+        takip_kaydi = db.execute(
+            "SELECT 1 FROM Followers WHERE follower_id = ? AND followed_id = ?",
+            (aktif_id, seller_id),
+        ).fetchone()
+        is_following = takip_kaydi is not None
 
+    seller["is_following"] = is_following
     return seller, seller_listings, reviews, can_review
 
 
@@ -176,6 +191,46 @@ def profile(seller_id: int) -> str:
         reviews=reviews,
         can_review=can_review,
     )
+
+
+@bp.route("/sellers/<int:seller_id>/follow", methods=["POST"])
+@login_required
+def toggle_follow(seller_id: int) -> ResponseReturnValue:
+    db = get_db()
+    seller = _satici_getir(db, seller_id)
+    if seller is None:
+        abort(404)
+
+    follower_id = int(g.user["id"])
+    if follower_id == seller_id:
+        abort(400)
+
+    mevcut = db.execute(
+        "SELECT id FROM Followers WHERE follower_id = ? AND followed_id = ?",
+        (follower_id, seller_id),
+    ).fetchone()
+
+    if mevcut is not None:
+        db.execute("DELETE FROM Followers WHERE id = ?", (mevcut["id"],))
+        db.commit()
+        flash("Satıcı takipten çıkarıldı.", "success")
+    else:
+        db.execute(
+            "INSERT INTO Followers (follower_id, followed_id) VALUES (?, ?)",
+            (follower_id, seller_id),
+        )
+        takipci_adi = str(g.user["full_name"] or g.user["username"])
+        bildirim_olustur(
+            db,
+            seller_id,
+            "Yeni takipçiniz var",
+            f"{takipci_adi} profilinizi takip etmeye başladı.",
+            url_for("sellers.profile", seller_id=follower_id),
+        )
+        db.commit()
+        flash("Satıcı takip edildi.", "success")
+
+    return redirect(url_for("sellers.profile", seller_id=seller_id))
 
 
 @bp.route("/sellers/<int:seller_id>/reviews", methods=["POST"])
@@ -220,6 +275,14 @@ def create_review(seller_id: int) -> ResponseReturnValue:
         VALUES (?, ?, ?, ?, ?)
         """,
         (order_id, buyer_id, seller_id, puan, comment),
+    )
+    yorumcu_adi = str(g.user["full_name"] or g.user["username"])
+    bildirim_olustur(
+        db,
+        seller_id,
+        "Yeni satıcı değerlendirmesi",
+        f"{yorumcu_adi} profilinize {puan}/5 puan verdi.",
+        url_for("sellers.profile", seller_id=seller_id),
     )
     db.commit()
     flash("Değerlendirmeniz yayınlandı. Teşekkürler!", "success")

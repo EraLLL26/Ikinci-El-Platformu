@@ -4,7 +4,19 @@ from typing import Any
 
 from flask import Flask, g, render_template
 
-from app import admin, auth, chat, db, favorites, listings, offers, orders, search, sellers
+from app import (
+    admin,
+    auth,
+    chat,
+    db,
+    favorites,
+    listings,
+    notifications,
+    offers,
+    orders,
+    search,
+    sellers,
+)
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 
@@ -38,6 +50,7 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     app.register_blueprint(admin.bp)
     app.register_blueprint(sellers.bp)
     app.register_blueprint(favorites.bp)
+    app.register_blueprint(notifications.bp)
     app.add_url_rule("/", endpoint="index", view_func=search.index)
 
     @app.errorhandler(403)
@@ -62,6 +75,7 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
         current_user = g.get("user")
         fav_count = 0
         unread_messages = 0
+        unread_notifications = 0
 
         if current_user is not None:
             user_id = current_user["id"]
@@ -85,10 +99,17 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
             ).fetchone()
             unread_messages = msg_row["sayi"] if msg_row else 0
 
+            notif_row = database.execute(
+                "SELECT COUNT(*) AS sayi FROM Notifications WHERE user_id = ? AND is_read = 0",
+                (user_id,),
+            ).fetchone()
+            unread_notifications = notif_row["sayi"] if notif_row else 0
+
         return {
             "current_user": current_user,
             "fav_count": fav_count,
             "unread_messages": unread_messages,
+            "unread_notifications": unread_notifications,
             "categories": categories,
         }
 

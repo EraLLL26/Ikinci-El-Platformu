@@ -40,6 +40,9 @@
           <a href="/chat" class="icon-btn" title="Mesajlarım" aria-label="Mesajlarım" data-testid="nav-chat">
             &#9993;{% if unread_messages %}<span class="icon-badge">{{ unread_messages }}</span>{% endif %}
           </a>
+          <a href="/notifications" class="icon-btn" title="Bildirimlerim" aria-label="Bildirimlerim" data-testid="nav-notifications">
+            &#128276;{% if unread_notifications %}<span class="icon-badge">{{ unread_notifications }}</span>{% endif %}
+          </a>
 
           <details class="user-menu">
             <summary class="user-menu-btn" data-testid="nav-user-menu">
@@ -48,6 +51,7 @@
             </summary>
             <div class="dropdown-panel">
               <a href="/profile" class="dropdown-item" data-testid="menu-profile">Profilim &amp; İlanlarım</a>
+              <a href="/notifications" class="dropdown-item" data-testid="menu-notifications">Bildirimlerim</a>
               <a href="/offers" class="dropdown-item" data-testid="menu-offers">Tekliflerim</a>
               <a href="/orders" class="dropdown-item" data-testid="menu-orders">Siparişlerim</a>
               <a href="/favorites" class="dropdown-item" data-testid="menu-favorites">Favorilerim</a>
