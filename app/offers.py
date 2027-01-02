@@ -23,6 +23,28 @@ def _teklif_tutari_coz(metin: str) -> float | None:
     return tutar
 
 
+def _teklif_dogrula(
+    ilan: sqlite3.Row,
+    user_id: int,
+    tutar_metni: str,
+    mesaj: str,
+) -> tuple[float | None, str | None]:
+    if int(ilan["seller_id"]) == user_id:
+        return None, "Kendi ilanınıza teklif veremezsiniz."
+    if ilan["status"] == "sold":
+        return None, "Satılmış bir ilana teklif verilemez."
+
+    tutar = _teklif_tutari_coz(tutar_metni)
+    if tutar is None:
+        return None, "Geçerli bir teklif tutarı giriniz."
+    if tutar > float(ilan["price"]):
+        return None, "Teklif tutarı ilan fiyatından yüksek olamaz."
+    if len(mesaj) > MESAJ_MAX:
+        return None, f"Teklif mesajı en fazla {MESAJ_MAX} karakter olabilir."
+
+    return tutar, None
+
+
 def _gelen_teklifler(db: sqlite3.Connection, user_id: int) -> list[sqlite3.Row]:
     rows: list[sqlite3.Row] = db.execute(
         """
@@ -85,24 +107,22 @@ def create_offer(listing_id: int) -> ResponseReturnValue:
     user_id = int(g.user["id"])
 
     ilan = db.execute(
-        "SELECT id, seller_id, status FROM Listings WHERE id = ? AND status != 'removed'",
+        """
+        SELECT id, seller_id, status, price
+        FROM Listings
+        WHERE id = ? AND status != 'removed'
+        """,
         (listing_id,),
     ).fetchone()
     if ilan is None:
         abort(404)
-    if int(ilan["seller_id"]) == user_id:
-        abort(400)
-    if ilan["status"] == "sold":
-        abort(400)
 
     tutar_metni = request.form.get("offered_price", "").strip()
-    tutar = _teklif_tutari_coz(tutar_metni)
-    if tutar is None:
-        abort(400)
-
     mesaj = request.form.get("message", "").strip()
-    if len(mesaj) > MESAJ_MAX:
-        abort(400)
+    tutar, hata = _teklif_dogrula(ilan, user_id, tutar_metni, mesaj)
+    if tutar is None:
+        flash(hata or "Geçerli bir teklif tutarı giriniz.", "danger")
+        return redirect(url_for("listings.detail", listing_id=listing_id))
 
     db.execute(
         """
