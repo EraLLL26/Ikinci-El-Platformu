@@ -1,5 +1,6 @@
 import re
 import sqlite3
+from datetime import datetime, timedelta
 from urllib.parse import urlparse
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
@@ -9,6 +10,12 @@ from app.auth import admin_required, login_required
 from app.db import get_db
 
 bp = Blueprint("admin", __name__)
+
+BAN_SURELERI: dict[str, int] = {
+    "1": 1,
+    "7": 7,
+    "30": 30,
+}
 
 TURKCE_HARFLER = str.maketrans(
     {
@@ -45,6 +52,39 @@ def _guvenli_donus_adresi() -> str:
         return url_for("index")
 
     return f"{hedef.path}?{hedef.query}" if hedef.query else hedef.path
+
+
+def _suresi_dolan_banlari_temizle(db: sqlite3.Connection) -> None:
+    simdi = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    db.execute(
+        """
+        UPDATE Users
+        SET is_banned = 0, banned_until = NULL
+        WHERE is_banned = 1 AND banned_until IS NOT NULL AND banned_until <= ?
+        """,
+        (simdi,),
+    )
+    db.commit()
+
+
+def _ban_durumu_hesapla(mevcut_ban: int, sure: str) -> tuple[int, str | None, str]:
+    if not sure:
+        if mevcut_ban:
+            return 0, None, "Kullanıcı engeli kaldırıldı."
+        return 1, None, "Kullanıcı hesabı kalıcı olarak engellendi."
+
+    if sure == "unban":
+        return 0, None, "Kullanıcı engeli kaldırıldı."
+
+    if sure == "permanent":
+        return 1, None, "Kullanıcı hesabı kalıcı olarak engellendi."
+
+    gun = BAN_SURELERI.get(sure)
+    if gun is None:
+        abort(400)
+
+    bitis = (datetime.now() + timedelta(days=gun)).strftime("%Y-%m-%d %H:%M:%S")
+    return 1, bitis, f"Kullanıcı hesabı {gun} gün süreyle engellendi."
 
 
 def metni_yasakli_kelimelerle_filtrele(metin: str) -> tuple[str, bool]:
@@ -124,6 +164,7 @@ def _kullanici_raporlari(
             u.email,
             u.role,
             u.is_banned,
+            u.banned_until,
             (
                 SELECT COUNT(*)
                 FROM Orders o
@@ -169,16 +210,52 @@ def _acik_sikayetler(db: sqlite3.Connection) -> list[sqlite3.Row]:
     rows: list[sqlite3.Row] = db.execute(
         """
         SELECT
-            id,
-            reason,
-            details,
-            status,
-            created_at,
-            CASE WHEN listing_id IS NOT NULL THEN 'listing' ELSE 'user' END AS target_type,
-            COALESCE(listing_id, target_user_id) AS target_id
-        FROM Reports
-        WHERE status = 'open'
-        ORDER BY created_at DESC, id DESC
+            r.id,
+            r.reason,
+            r.details,
+            r.status,
+            r.created_at,
+            r.listing_id,
+            r.target_user_id,
+            l.title AS listing_title,
+            l.status AS listing_status,
+            COALESCE(tu.id, lu.id) AS action_user_id,
+            COALESCE(tu.full_name, lu.full_name) AS action_user_name,
+            COALESCE(tu.role, lu.role) AS action_user_role,
+            CASE WHEN r.listing_id IS NOT NULL THEN 'listing' ELSE 'user' END AS target_type,
+            COALESCE(r.listing_id, r.target_user_id) AS target_id
+        FROM Reports r
+        LEFT JOIN Listings l ON l.id = r.listing_id
+        LEFT JOIN Users lu ON lu.id = l.seller_id
+        LEFT JOIN Users tu ON tu.id = r.target_user_id
+        WHERE r.status = 'open'
+        ORDER BY r.created_at DESC, r.id DESC
+        """
+    ).fetchall()
+    return rows
+
+
+def _engellenen_mesajlar(db: sqlite3.Connection) -> list[sqlite3.Row]:
+    rows: list[sqlite3.Row] = db.execute(
+        """
+        SELECT
+            m.id,
+            m.body,
+            m.created_at,
+            m.sender_id,
+            u.full_name AS sender_name,
+            u.email AS sender_email,
+            u.role AS sender_role,
+            u.is_banned AS sender_is_banned,
+            c.listing_id,
+            l.title AS listing_title
+        FROM Messages m
+        JOIN Users u ON u.id = m.sender_id
+        JOIN Conversations c ON c.id = m.conversation_id
+        LEFT JOIN Listings l ON l.id = c.listing_id
+        WHERE m.is_filtered = 1
+        ORDER BY m.created_at DESC, m.id DESC
+        LIMIT 50
         """
     ).fetchall()
     return rows
@@ -213,6 +290,7 @@ def _sikayet_hedefi_coz() -> tuple[int | None, int | None]:
 @admin_required
 def panel() -> str:
     db = get_db()
+    _suresi_dolan_banlari_temizle(db)
     q = request.args.get("q", "")
     filtre = request.args.get("filter", "all")
 
@@ -221,6 +299,7 @@ def panel() -> str:
     category_report = _kategori_satis_raporu(db)
     banned_words = db.execute("SELECT id, word FROM BannedWords ORDER BY word ASC").fetchall()
     reports = _acik_sikayetler(db)
+    filtered_messages = _engellenen_mesajlar(db)
 
     return render_template(
         "admin.html",
@@ -229,6 +308,7 @@ def panel() -> str:
         category_report=category_report,
         banned_words=banned_words,
         reports=reports,
+        filtered_messages=filtered_messages,
     )
 
 
@@ -245,11 +325,21 @@ def toggle_user_ban(user_id: int) -> ResponseReturnValue:
     if kullanici["role"] == "admin":
         abort(400)
 
-    yeni_durum = 0 if kullanici["is_banned"] else 1
-    db.execute("UPDATE Users SET is_banned = ? WHERE id = ?", (yeni_durum, user_id))
+    sure = request.form.get("duration", "").strip().lower()
+    yeni_durum, bitis, mesaj = _ban_durumu_hesapla(int(kullanici["is_banned"]), sure)
+    db.execute(
+        "UPDATE Users SET is_banned = ?, banned_until = ? WHERE id = ?",
+        (yeni_durum, bitis, user_id),
+    )
+
+    report_id_str = request.form.get("report_id", "").strip()
+    if report_id_str.isdigit():
+        db.execute(
+            "UPDATE Reports SET status = 'resolved' WHERE id = ?",
+            (int(report_id_str),),
+        )
     db.commit()
 
-    mesaj = "Kullanıcı hesabı engellendi." if yeni_durum else "Kullanıcı engeli kaldırıldı."
     flash(mesaj, "success")
     return redirect(url_for("admin.panel"))
 
@@ -374,4 +464,27 @@ def resolve_report(report_id: int) -> ResponseReturnValue:
     db.execute("UPDATE Reports SET status = 'resolved' WHERE id = ?", (report_id,))
     db.commit()
     flash("Şikayet çözüldü olarak işaretlendi.", "success")
+    return redirect(url_for("admin.panel"))
+
+
+@bp.route("/admin/reports/<int:report_id>/remove-listing", methods=["POST"])
+@admin_required
+def remove_reported_listing(report_id: int) -> ResponseReturnValue:
+    db = get_db()
+    rapor = db.execute(
+        "SELECT id, listing_id FROM Reports WHERE id = ?",
+        (report_id,),
+    ).fetchone()
+    if rapor is None:
+        abort(404)
+    if rapor["listing_id"] is None:
+        abort(400)
+
+    db.execute(
+        "UPDATE Listings SET status = 'removed', updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+        (int(rapor["listing_id"]),),
+    )
+    db.execute("UPDATE Reports SET status = 'resolved' WHERE id = ?", (report_id,))
+    db.commit()
+    flash("Şikayet edilen ilan yayından kaldırıldı ve şikayet çözüldü.", "success")
     return redirect(url_for("admin.panel"))

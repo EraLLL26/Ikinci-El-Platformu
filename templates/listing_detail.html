@@ -10,6 +10,7 @@
   <div>
     {% set gallery = (listing.images[:5]) if listing.images else ([listing.image_url] if listing.image_url else []) %}
     {% if gallery|length > 1 %}
+      {% set total_imgs = gallery|length %}
       <div class="gallery-wrap" data-testid="listing-gallery">
         {% for img in gallery %}
           <input type="radio" name="gallery_photo" id="gal-{{ loop.index }}" class="gallery-radio" {{ 'checked' if loop.first else '' }}>
@@ -18,6 +19,15 @@
           {% for img in gallery %}
             {% set img_url = img if img is string else img.url %}
             <img src="{{ img_url }}" alt="{{ listing.title }} - {{ loop.index }}" class="gallery-slide gallery-slide-{{ loop.index }}">
+          {% endfor %}
+          {% for img in gallery %}
+            {% set prev_idx = total_imgs if loop.first else loop.index - 1 %}
+            {% set next_idx = 1 if loop.last else loop.index + 1 %}
+            <div class="gallery-controls gallery-controls-{{ loop.index }}">
+              <label for="gal-{{ prev_idx }}" class="gallery-nav-btn gallery-prev" aria-label="Önceki fotoğraf">&#10094;</label>
+              <span class="gallery-counter">{{ loop.index }} / {{ total_imgs }}</span>
+              <label for="gal-{{ next_idx }}" class="gallery-nav-btn gallery-next" aria-label="Sonraki fotoğraf">&#10095;</label>
+            </div>
           {% endfor %}
         </div>
         <div class="gallery-thumbs" data-testid="listing-gallery-thumbs">

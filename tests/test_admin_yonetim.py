@@ -1,6 +1,10 @@
+import sqlite3
+from pathlib import Path
+
 from flask import Flask
 from flask.testing import FlaskClient
 
+from app import create_app
 from app.db import get_db
 
 
@@ -66,6 +70,130 @@ def test_kullanici_engelleme_arama_ve_admin_korumasi(app: Flask, client: FlaskCl
     assert ac.status_code == 302
     engelli_bos = client.get("/admin?filter=banned").get_data(as_text=True)
     assert "Ömer Faruk Eral" not in engelli_bos
+
+
+def test_sureli_ban_uygulama_ve_suresi_dolunca_otomatik_acilmasi(
+    app: Flask,
+    client: FlaskClient,
+) -> None:
+    _kayit_ol(client, "Ömer Faruk Eral", "omer.eral@ornek.com")
+    client.post("/logout")
+    _kayit_ol(client, "Muhammed İkbal Acar", "ikbal.acar@ornek.com")
+    _admin_yap(app, "ikbal.acar@ornek.com")
+
+    with app.app_context():
+        omer_id = int(
+            get_db()
+            .execute("SELECT id FROM Users WHERE email = 'omer.eral@ornek.com'")
+            .fetchone()["id"]
+        )
+
+    assert (
+        client.post(f"/admin/users/{omer_id}/toggle-ban", data={"duration": "999"}).status_code
+        == 400
+    )
+
+    sureli = client.post(f"/admin/users/{omer_id}/toggle-ban", data={"duration": "7"})
+    assert sureli.status_code == 302
+
+    with app.app_context():
+        kayit = (
+            get_db()
+            .execute("SELECT is_banned, banned_until FROM Users WHERE id = ?", (omer_id,))
+            .fetchone()
+        )
+        assert kayit["is_banned"] == 1
+        assert kayit["banned_until"] is not None
+
+    panel_html = client.get("/admin").get_data(as_text=True)
+    assert "Süreli (" in panel_html
+
+    client.post("/logout")
+    giris_engelli = client.post(
+        "/login",
+        data={"email": "omer.eral@ornek.com", "password": "123456"},
+    )
+    assert giris_engelli.status_code == 403
+    assert "tarihine kadar askıya alınmıştır" in giris_engelli.get_data(as_text=True)
+
+    with app.app_context():
+        db = get_db()
+        db.execute(
+            "UPDATE Users SET banned_until = '2020-01-01 00:00:00' WHERE id = ?",
+            (omer_id,),
+        )
+        db.commit()
+
+    giris_acik = client.post(
+        "/login",
+        data={"email": "omer.eral@ornek.com", "password": "123456"},
+    )
+    assert giris_acik.status_code == 302
+
+    with app.app_context():
+        db = get_db()
+        db.execute(
+            "UPDATE Users SET is_banned = 1, banned_until = '2020-01-01 00:00:00' WHERE id = ?",
+            (omer_id,),
+        )
+        db.commit()
+    assert client.get("/profile").status_code == 200
+
+    with app.app_context():
+        db = get_db()
+        db.execute(
+            "UPDATE Users SET is_banned = 1, banned_until = '2099-01-01 00:00:00' WHERE id = ?",
+            (omer_id,),
+        )
+        db.commit()
+    oturum_dusur = client.get("/profile")
+    assert oturum_dusur.status_code == 302
+    assert "/login" in oturum_dusur.headers["Location"]
+
+    client.post("/login", data={"email": "ikbal.acar@ornek.com", "password": "123456"})
+    assert (
+        client.post(
+            f"/admin/users/{omer_id}/toggle-ban", data={"duration": "permanent"}
+        ).status_code
+        == 302
+    )
+    assert (
+        client.post(f"/admin/users/{omer_id}/toggle-ban", data={"duration": "unban"}).status_code
+        == 302
+    )
+
+
+def test_eski_veritabanina_banned_until_sutunu_eklenir(tmp_path: Path) -> None:
+    db_yolu = tmp_path / "eski_users.sqlite3"
+    baglanti = sqlite3.connect(db_yolu)
+    baglanti.execute(
+        """
+        CREATE TABLE Users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT NOT NULL UNIQUE,
+            email TEXT NOT NULL UNIQUE,
+            password_hash TEXT NOT NULL,
+            full_name TEXT NOT NULL DEFAULT '',
+            phone TEXT NOT NULL DEFAULT '',
+            city TEXT NOT NULL DEFAULT '',
+            bio TEXT NOT NULL DEFAULT '',
+            avatar_url TEXT NOT NULL DEFAULT '',
+            role TEXT NOT NULL DEFAULT 'user',
+            is_active INTEGER NOT NULL DEFAULT 1,
+            is_banned INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+    baglanti.commit()
+    baglanti.close()
+
+    create_app({"TESTING": True, "DATABASE": str(db_yolu)})
+
+    baglanti = sqlite3.connect(db_yolu)
+    sutunlar = {satir[1] for satir in baglanti.execute("PRAGMA table_info(Users)").fetchall()}
+    baglanti.close()
+    assert "banned_until" in sutunlar
 
 
 def test_kategori_ekleme_cakisma_ve_silme(app: Flask, client: FlaskClient) -> None:
