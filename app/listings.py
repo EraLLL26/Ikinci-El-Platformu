@@ -139,9 +139,10 @@ def _tek_gorsel_dogrula(dosya: FileStorage) -> tuple[tuple[str, bytes] | None, s
 
 def _yuklenen_dosyalari_hazirla(
     dosyalar: list[FileStorage],
+    max_adet: int = MAX_GORSEL_SAYISI,
 ) -> tuple[list[tuple[str, bytes]], str | None]:
     secili = [d for d in dosyalar if d.filename and d.filename.strip()]
-    if len(secili) > MAX_GORSEL_SAYISI:
+    if len(secili) > max_adet:
         return [], f"En fazla {MAX_GORSEL_SAYISI} fotoğraf yükleyebilirsiniz."
 
     hazir: list[tuple[str, bytes]] = []
@@ -162,28 +163,71 @@ def _yukleme_klasoru_al() -> Path:
     return static_yol / "uploads" / "listings"
 
 
+def _silinecek_gorsel_idleri_al(form_degerleri: list[str]) -> set[int]:
+    idler: set[int] = set()
+    for deger in form_degerleri:
+        temiz = deger.strip()
+        if temiz.isdigit():
+            idler.add(int(temiz))
+    return idler
+
+
+def _kalan_gorsel_sayisi(gorseller: list[dict[str, Any]], silinecek_idler: set[int]) -> int:
+    sayi = 0
+    for gorsel in gorseller:
+        if int(gorsel["id"]) not in silinecek_idler:
+            sayi += 1
+    return sayi
+
+
+def _diskten_gorsel_sil(image_path: str) -> None:
+    if not image_path.startswith("/static/uploads/listings/"):
+        return
+    hedef = _yukleme_klasoru_al() / Path(image_path).name
+    hedef.unlink(missing_ok=True)
+
+
+def _dosyalari_diske_yaz(hazir_dosyalar: list[tuple[str, bytes]]) -> list[str]:
+    if not hazir_dosyalar:
+        return []
+    klasor = _yukleme_klasoru_al()
+    klasor.mkdir(parents=True, exist_ok=True)
+    yollar: list[str] = []
+    for uzanti, icerik in hazir_dosyalar:
+        dosya_adi = f"{uuid.uuid4().hex}.{uzanti}"
+        (klasor / dosya_adi).write_bytes(icerik)
+        yollar.append(f"/static/uploads/listings/{dosya_adi}")
+    return yollar
+
+
+def _kapak_gorselini_duzenle(listing_id: int) -> None:
+    db = get_db()
+    gorseller = db.execute(
+        """
+        SELECT id, is_primary
+        FROM ListingImages
+        WHERE listing_id = ?
+        ORDER BY is_primary DESC, sort_order ASC, id ASC
+        """,
+        (listing_id,),
+    ).fetchall()
+    if gorseller and int(gorseller[0]["is_primary"]) == 0:
+        db.execute(
+            "UPDATE ListingImages SET is_primary = 1 WHERE id = ?",
+            (int(gorseller[0]["id"]),),
+        )
+
+
 def _gorselleri_kaydet(
     listing_id: int,
     hazir_dosyalar: list[tuple[str, bytes]],
     image_url: str,
-    mevcutlari_sil: bool = False,
 ) -> None:
     if not hazir_dosyalar and not image_url:
         return
 
     db = get_db()
-    if mevcutlari_sil:
-        db.execute("DELETE FROM ListingImages WHERE listing_id = ?", (listing_id,))
-
-    kayit_yollari: list[str] = []
-    if hazir_dosyalar:
-        klasor = _yukleme_klasoru_al()
-        klasor.mkdir(parents=True, exist_ok=True)
-        for uzanti, icerik in hazir_dosyalar:
-            dosya_adi = f"{uuid.uuid4().hex}.{uzanti}"
-            (klasor / dosya_adi).write_bytes(icerik)
-            kayit_yollari.append(f"/static/uploads/listings/{dosya_adi}")
-
+    kayit_yollari = _dosyalari_diske_yaz(hazir_dosyalar)
     if image_url and len(kayit_yollari) < MAX_GORSEL_SAYISI:
         kayit_yollari.append(image_url)
 
@@ -195,6 +239,61 @@ def _gorselleri_kaydet(
             """,
             (listing_id, yol, 1 if indeks == 0 else 0, indeks),
         )
+
+
+def _gorselleri_guncelle(
+    listing_id: int,
+    hazir_dosyalar: list[tuple[str, bytes]],
+    image_url: str,
+    silinecek_idler: set[int],
+) -> list[str]:
+    db = get_db()
+    mevcut_satirlar = db.execute(
+        """
+        SELECT id, image_path, sort_order
+        FROM ListingImages
+        WHERE listing_id = ?
+        ORDER BY sort_order ASC, id ASC
+        """,
+        (listing_id,),
+    ).fetchall()
+
+    mevcut_yollar = {str(satir["image_path"]) for satir in mevcut_satirlar}
+    silinecek_yollar: list[str] = []
+    kalan_sayisi = 0
+    son_sira = -1
+
+    for satir in mevcut_satirlar:
+        gorsel_id = int(satir["id"])
+        if gorsel_id in silinecek_idler:
+            db.execute(
+                "DELETE FROM ListingImages WHERE id = ? AND listing_id = ?",
+                (gorsel_id, listing_id),
+            )
+            silinecek_yollar.append(str(satir["image_path"]))
+        else:
+            kalan_sayisi += 1
+            son_sira = max(son_sira, int(satir["sort_order"]))
+
+    eklenecek_yollar = _dosyalari_diske_yaz(hazir_dosyalar)
+    if (
+        image_url
+        and image_url not in mevcut_yollar
+        and kalan_sayisi + len(eklenecek_yollar) < MAX_GORSEL_SAYISI
+    ):
+        eklenecek_yollar.append(image_url)
+
+    for indeks, yol in enumerate(eklenecek_yollar, start=son_sira + 1):
+        db.execute(
+            """
+            INSERT INTO ListingImages (listing_id, image_path, is_primary, sort_order)
+            VALUES (?, ?, 0, ?)
+            """,
+            (listing_id, yol, indeks),
+        )
+
+    _kapak_gorselini_duzenle(listing_id)
+    return silinecek_yollar
 
 
 def _ilan_detayi_getir(listing_id: int, user_id: int = 0) -> dict[str, Any] | None:
@@ -229,7 +328,7 @@ def _ilan_detayi_getir(listing_id: int, user_id: int = 0) -> dict[str, Any] | No
 
     gorsel_satirlari = db.execute(
         """
-        SELECT image_path
+        SELECT id, image_path, is_primary
         FROM ListingImages
         WHERE listing_id = ?
         ORDER BY is_primary DESC, sort_order ASC, id ASC
@@ -237,6 +336,14 @@ def _ilan_detayi_getir(listing_id: int, user_id: int = 0) -> dict[str, Any] | No
         (listing_id,),
     ).fetchall()
     gorseller = [str(row["image_path"]) for row in gorsel_satirlari]
+    gorsel_ogeleri = [
+        {
+            "id": int(row["id"]),
+            "url": str(row["image_path"]),
+            "is_primary": bool(row["is_primary"]),
+        }
+        for row in gorsel_satirlari
+    ]
 
     puan_satiri = db.execute(
         "SELECT AVG(rating) AS ortalama FROM SellerReviews WHERE seller_id = ?",
@@ -271,6 +378,7 @@ def _ilan_detayi_getir(listing_id: int, user_id: int = 0) -> dict[str, Any] | No
         "created_at": str(satir["created_at"]),
         "category": str(satir["category"]),
         "images": gorseller,
+        "image_items": gorsel_ogeleri,
         "image_url": harici_url,
         "seller_name": satici_adi,
         "seller_rating": ortalama,
@@ -351,7 +459,14 @@ def edit_listing(listing_id: int) -> ResponseReturnValue:
             flash(hata or "Form bilgileri geçersiz.", "error")
             return render_template("listing_form.html", listing=ilan), 400
 
-        hazir_dosyalar, gorsel_hata = _yuklenen_dosyalari_hazirla(request.files.getlist("images"))
+        silinecek_idler = _silinecek_gorsel_idleri_al(request.form.getlist("delete_image_ids"))
+        kalan_sayisi = _kalan_gorsel_sayisi(ilan["image_items"], silinecek_idler)
+        max_yeni_gorsel = max(0, MAX_GORSEL_SAYISI - kalan_sayisi)
+
+        hazir_dosyalar, gorsel_hata = _yuklenen_dosyalari_hazirla(
+            request.files.getlist("images"),
+            max_adet=max_yeni_gorsel,
+        )
         if gorsel_hata is not None:
             flash(gorsel_hata, "error")
             return render_template("listing_form.html", listing=ilan), 400
@@ -373,13 +488,15 @@ def edit_listing(listing_id: int) -> ResponseReturnValue:
                 listing_id,
             ),
         )
-        _gorselleri_kaydet(
+        silinecek_yollar = _gorselleri_guncelle(
             listing_id,
             hazir_dosyalar,
             str(veri["image_url"]),
-            mevcutlari_sil=True,
+            silinecek_idler,
         )
         db.commit()
+        for yol in silinecek_yollar:
+            _diskten_gorsel_sil(yol)
 
         flash("İlanınız güncellendi.", "success")
         return redirect(url_for("listings.detail", listing_id=listing_id))
