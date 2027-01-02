@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from flask import Flask, g
+from flask import Flask, g, render_template
 
 from app import admin, auth, chat, db, favorites, listings, offers, orders, search, sellers
 
@@ -40,11 +40,23 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     app.register_blueprint(favorites.bp)
     app.add_url_rule("/", endpoint="index", view_func=search.index)
 
+    @app.errorhandler(403)
+    def hata_403(_hata: Exception) -> tuple[str, int]:
+        return render_template("403.html"), 403
+
+    @app.errorhandler(404)
+    def hata_404(_hata: Exception) -> tuple[str, int]:
+        return render_template("404.html"), 404
+
     @app.context_processor
     def inject_nav_context() -> dict[str, Any]:
         database = db.get_db()
         categories = database.execute(
-            "SELECT id, name, slug, color FROM Categories ORDER BY name"
+            """
+            SELECT id, name, slug, color
+            FROM Categories
+            ORDER BY CASE WHEN slug = 'diger' THEN 1 ELSE 0 END, name ASC
+            """
         ).fetchall()
 
         current_user = g.get("user")

@@ -44,52 +44,65 @@ def test_teklif_gonderme_sinir_degerleri_ve_kurallar(app: Flask, client: FlaskCl
     _kayit_ve_giris(client, "satici@erik.test", "Satici Ali")
     ilan_id = _ilan_olustur(client)
 
-    assert (
-        client.post(f"/listings/{ilan_id}/offers", data={"offered_price": "15000"}).status_code
-        == 400
+    kendi_teklif = client.post(
+        f"/listings/{ilan_id}/offers",
+        data={"offered_price": "15000"},
+        follow_redirects=True,
     )
+    assert kendi_teklif.status_code == 200
+    assert "Kendi ilanınıza teklif veremezsiniz." in kendi_teklif.get_data(as_text=True)
     assert client.post("/listings/9999/offers", data={"offered_price": "15000"}).status_code == 404
 
     client.post("/logout")
     _kayit_ve_giris(client, "alici@erik.test", "Alici Veli")
 
-    assert (
-        client.post(f"/listings/{ilan_id}/offers", data={"offered_price": "0"}).status_code == 400
-    )
-    assert (
-        client.post(f"/listings/{ilan_id}/offers", data={"offered_price": "-5"}).status_code == 400
-    )
-    assert (
-        client.post(f"/listings/{ilan_id}/offers", data={"offered_price": "10000001"}).status_code
-        == 400
-    )
-    assert (
-        client.post(f"/listings/{ilan_id}/offers", data={"offered_price": "abc"}).status_code == 400
-    )
-    assert (
-        client.post(
+    for gecersiz_tutar in ("0", "-5", "10000001", "abc"):
+        yanit = client.post(
             f"/listings/{ilan_id}/offers",
-            data={"offered_price": "500", "message": "x" * 501},
-        ).status_code
-        == 400
-    )
+            data={"offered_price": gecersiz_tutar},
+        )
+        assert yanit.status_code == 302
+        assert yanit.headers["Location"].endswith(f"/listings/{ilan_id}")
 
-    assert (
-        client.post(f"/listings/{ilan_id}/offers", data={"offered_price": "1"}).status_code == 302
+    yuksek_teklif = client.post(
+        f"/listings/{ilan_id}/offers",
+        data={"offered_price": "20001"},
+        follow_redirects=True,
     )
-    assert (
-        client.post(f"/listings/{ilan_id}/offers", data={"offered_price": "10000000"}).status_code
-        == 302
+    assert yuksek_teklif.status_code == 200
+    assert "Teklif tutarı ilan fiyatından yüksek olamaz." in yuksek_teklif.get_data(as_text=True)
+
+    uzun_mesaj = client.post(
+        f"/listings/{ilan_id}/offers",
+        data={"offered_price": "500", "message": "x" * 501},
+        follow_redirects=True,
     )
+    assert uzun_mesaj.status_code == 200
+    assert "Teklif mesajı en fazla 500 karakter olabilir." in uzun_mesaj.get_data(as_text=True)
+
+    with app.app_context():
+        sayi = get_db().execute("SELECT COUNT(*) AS c FROM Offers").fetchone()
+        assert sayi is not None and int(sayi["c"]) == 0
+
+    alt_sinir = client.post(f"/listings/{ilan_id}/offers", data={"offered_price": "1"})
+    assert alt_sinir.status_code == 302
+    assert alt_sinir.headers["Location"].endswith("/offers")
+
+    ust_sinir = client.post(f"/listings/{ilan_id}/offers", data={"offered_price": "20000"})
+    assert ust_sinir.status_code == 302
+    assert ust_sinir.headers["Location"].endswith("/offers")
 
     with app.app_context():
         get_db().execute("UPDATE Listings SET status = 'sold' WHERE id = ?", (ilan_id,))
         get_db().commit()
 
-    assert (
-        client.post(f"/listings/{ilan_id}/offers", data={"offered_price": "15000"}).status_code
-        == 400
+    satilmis = client.post(
+        f"/listings/{ilan_id}/offers",
+        data={"offered_price": "15000"},
+        follow_redirects=True,
     )
+    assert satilmis.status_code == 200
+    assert "Satılmış bir ilana teklif verilemez." in satilmis.get_data(as_text=True)
 
 
 def test_teklif_kabul_red_yetki_ve_odeme_baglantisi(app: Flask, client: FlaskClient) -> None:
