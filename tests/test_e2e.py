@@ -43,7 +43,7 @@ def _ilan_ekle(
     page.fill("#title", baslik)
     page.select_option("#category", kategori)
     page.fill("#price", fiyat)
-    page.fill("#city", "Afyonkarahisar")
+    page.select_option("#city", "Afyonkarahisar")
     page.fill("#description", "Temiz kullanildi, kutusu ve tum aksesuarlari mevcuttur.")
     page.get_by_test_id("listing-submit-btn").click()
     expect(page.locator("h1")).to_contain_text(baslik)

@@ -19,6 +19,7 @@ from flask.typing import ResponseReturnValue
 from werkzeug.datastructures import FileStorage
 
 from app.auth import login_required
+from app.constants import TURKIYE_ILLERI
 from app.db import get_db
 
 bp = Blueprint("listings", __name__)
@@ -29,11 +30,16 @@ ACIKLAMA_MIN = 10
 ACIKLAMA_MAX = 2000
 FIYAT_MIN = 1.0
 FIYAT_MAX = 10_000_000.0
-SEHIR_MIN = 2
-SEHIR_MAX = 60
 MAX_GORSEL_SAYISI = 5
 MAX_GORSEL_BOYUTU = 5 * 1024 * 1024
 IZINLI_UZANTILAR = {"jpg", "jpeg", "png", "webp"}
+
+
+def _ilan_formu_goster(
+    listing: dict[str, Any] | None,
+    durum: int = 200,
+) -> ResponseReturnValue:
+    return render_template("listing_form.html", listing=listing, cities=TURKIYE_ILLERI), durum
 
 
 def _fiyat_formatla(fiyat: float) -> int | float:
@@ -84,11 +90,13 @@ def _ilan_formu_dogrula(form: Mapping[str, str]) -> tuple[dict[str, Any] | None,
     for deger, min_uz, max_uz, ad in (
         (title, BASLIK_MIN, BASLIK_MAX, "İlan başlığı"),
         (description, ACIKLAMA_MIN, ACIKLAMA_MAX, "Açıklama"),
-        (city, SEHIR_MIN, SEHIR_MAX, "Şehir"),
     ):
         hata = _metin_uzunluk_kontrol(deger, min_uz, max_uz, ad)
         if hata is not None:
             return None, hata
+
+    if city not in TURKIYE_ILLERI:
+        return None, "Geçerli bir şehir seçiniz."
 
     price, fiyat_hatasi = _fiyat_dogrula(price_raw)
     if fiyat_hatasi is not None or price is None:
@@ -393,12 +401,12 @@ def create_listing() -> ResponseReturnValue:
         veri, hata = _ilan_formu_dogrula(request.form)
         if hata is not None or veri is None:
             flash(hata or "Form bilgileri geçersiz.", "error")
-            return render_template("listing_form.html", listing=None), 400
+            return _ilan_formu_goster(None, 400)
 
         hazir_dosyalar, gorsel_hata = _yuklenen_dosyalari_hazirla(request.files.getlist("images"))
         if gorsel_hata is not None:
             flash(gorsel_hata, "error")
-            return render_template("listing_form.html", listing=None), 400
+            return _ilan_formu_goster(None, 400)
 
         db = get_db()
         imlec = db.execute(
@@ -422,7 +430,7 @@ def create_listing() -> ResponseReturnValue:
         flash("İlanınız başarıyla yayınlandı.", "success")
         return redirect(url_for("listings.detail", listing_id=yeni_id))
 
-    return render_template("listing_form.html", listing=None)
+    return _ilan_formu_goster(None)
 
 
 @bp.route("/listings/<int:listing_id>")
@@ -457,7 +465,7 @@ def edit_listing(listing_id: int) -> ResponseReturnValue:
         veri, hata = _ilan_formu_dogrula(request.form)
         if hata is not None or veri is None:
             flash(hata or "Form bilgileri geçersiz.", "error")
-            return render_template("listing_form.html", listing=ilan), 400
+            return _ilan_formu_goster(ilan, 400)
 
         silinecek_idler = _silinecek_gorsel_idleri_al(request.form.getlist("delete_image_ids"))
         kalan_sayisi = _kalan_gorsel_sayisi(ilan["image_items"], silinecek_idler)
@@ -469,7 +477,7 @@ def edit_listing(listing_id: int) -> ResponseReturnValue:
         )
         if gorsel_hata is not None:
             flash(gorsel_hata, "error")
-            return render_template("listing_form.html", listing=ilan), 400
+            return _ilan_formu_goster(ilan, 400)
 
         db = get_db()
         db.execute(
@@ -501,7 +509,7 @@ def edit_listing(listing_id: int) -> ResponseReturnValue:
         flash("İlanınız güncellendi.", "success")
         return redirect(url_for("listings.detail", listing_id=listing_id))
 
-    return render_template("listing_form.html", listing=ilan)
+    return _ilan_formu_goster(ilan)
 
 
 @bp.route("/listings/<int:listing_id>/delete", methods=["POST"])

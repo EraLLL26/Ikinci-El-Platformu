@@ -8,23 +8,44 @@
 </div>
 
 <div class="detail-grid" style="grid-template-columns: 340px 1fr;">
-  <div class="card">
-    <h2 class="card-title" style="margin-bottom:14px;">Hesap Bilgilerim</h2>
-    <form action="/profile" method="POST" data-testid="profile-form">
-      <div class="form-group">
-        <label for="p-name">Ad Soyad</label>
-        <input id="p-name" type="text" name="full_name" value="{{ current_user.full_name }}" required>
-      </div>
-      <div class="form-group">
-        <label for="p-email">E-posta</label>
-        <input id="p-email" type="email" value="{{ current_user.email }}" disabled>
-      </div>
-      <div class="form-group">
-        <label for="p-phone">Telefon</label>
-        <input id="p-phone" type="tel" name="phone" value="{{ current_user.phone or '' }}">
-      </div>
-      <button type="submit" class="btn btn-primary btn-block">Bilgileri Güncelle</button>
-    </form>
+  <div style="display:flex; flex-direction:column; gap:18px;">
+    <div class="card">
+      <h2 class="card-title" style="margin-bottom:14px;">Hesap Bilgilerim</h2>
+      <form action="/profile" method="POST" data-testid="profile-form">
+        <div class="form-group">
+          <label for="p-name">Ad Soyad</label>
+          <input id="p-name" type="text" name="full_name" value="{{ current_user.full_name }}" required>
+        </div>
+        <div class="form-group">
+          <label for="p-email">E-posta</label>
+          <input id="p-email" type="email" value="{{ current_user.email }}" disabled>
+        </div>
+        <div class="form-group">
+          <label for="p-phone">Telefon</label>
+          <input id="p-phone" type="tel" name="phone" value="{{ current_user.phone or '' }}">
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Bilgileri Güncelle</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2 class="card-title" style="margin-bottom:14px;">Şifre Değiştir</h2>
+      <form action="/profile/password" method="POST" data-testid="password-form">
+        <div class="form-group">
+          <label for="current_password">Mevcut Şifre</label>
+          <input id="current_password" type="password" name="current_password" required autocomplete="current-password">
+        </div>
+        <div class="form-group">
+          <label for="new_password">Yeni Şifre</label>
+          <input id="new_password" type="password" name="new_password" minlength="6" maxlength="128" required autocomplete="new-password" placeholder="En az 6 karakter">
+        </div>
+        <div class="form-group">
+          <label for="new_password_confirm">Yeni Şifre Tekrar</label>
+          <input id="new_password_confirm" type="password" name="new_password_confirm" minlength="6" maxlength="128" required autocomplete="new-password">
+        </div>
+        <button type="submit" class="btn btn-outline btn-block" data-testid="password-submit">Şifreyi Güncelle</button>
+      </form>
+    </div>
   </div>
 
   <div class="card">

@@ -312,8 +312,9 @@ def test_ust_panel_kategori_siralamasi_diger_en_sonda(client: FlaskClient) -> No
     assert form_sayfasi.status_code == 200
     html = form_sayfasi.get_data(as_text=True)
 
+    kategori_bolumu = html.split('<select id="category"')[1].split("</select>")[0]
     secenekler: list[str] = []
-    for parca in html.split('<option value="')[1:]:
+    for parca in kategori_bolumu.split('<option value="')[1:]:
         secenekler.append(parca.split('"', 1)[0])
 
     assert len(secenekler) >= 2
@@ -342,3 +343,18 @@ def test_ozel_403_ve_404_hata_sayfalari(client: FlaskClient) -> None:
 
 def test_wsgi_uygulamasi_proxyfix_ile_sarili() -> None:
     assert isinstance(wsgi.app.wsgi_app, ProxyFix)
+
+
+def test_ilan_formunda_81_il_secimi_ve_dogrulama(client: FlaskClient) -> None:
+    _kayit_ve_giris(client, "ilsecim@erik.test")
+
+    form = client.get("/listings/new")
+    assert form.status_code == 200
+    html = form.get_data(as_text=True)
+    assert '<select id="city" name="city" required>' in html
+    assert '<option value="Afyonkarahisar"' in html
+    assert '<option value="Zonguldak"' in html
+
+    gecersiz = client.post("/listings/new", data=_gecerli_ilan_verisi(city="OlmayanSehir"))
+    assert gecersiz.status_code == 400
+    assert "Geçerli bir şehir seçiniz." in gecersiz.get_data(as_text=True)
