@@ -37,7 +37,13 @@
   </div>
   <div class="form-group">
     <label for="f-city">Şehir</label>
-    <input id="f-city" type="text" name="city" value="{{ request.args.get('city', '') }}" placeholder="Örn. Ankara, Afyon">
+    <select id="f-city" name="city">
+      <option value="">Tüm Şehirler</option>
+      {% set secili_sehir = request.args.get('city', '') %}
+      {% for sehir in (cities if cities is defined else []) %}
+        <option value="{{ sehir }}" {{ 'selected' if secili_sehir == sehir else '' }}>{{ sehir }}</option>
+      {% endfor %}
+    </select>
   </div>
   <div class="form-group">
     <label for="f-min">Min Fiyat (₺)</label>

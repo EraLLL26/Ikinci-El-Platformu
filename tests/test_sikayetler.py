@@ -138,3 +138,58 @@ def test_admin_sikayeti_gorur_ve_cozer(app: Flask, client: FlaskClient) -> None:
     sonra_html = client.get("/admin").get_data(as_text=True)
     assert "Kopya ilan" not in sonra_html
     assert "Açık şikayet yok." in sonra_html
+
+
+def test_admin_sikayet_edilen_ilani_kaldirir_ve_kullaniciyi_banlar(
+    app: Flask,
+    client: FlaskClient,
+) -> None:
+    _kayit_ol(client, "Muhammed İkbal Acar", "ikbal.acar@ornek.com")
+    satici_id, ilan_id = _satici_ve_ilan_ekle(app)
+
+    client.post(
+        "/reports",
+        data={"target_type": "listing", "target_id": str(ilan_id), "reason": "Sahte ürün"},
+    )
+    client.post(
+        "/reports",
+        data={"target_type": "seller", "target_id": str(satici_id), "reason": "Hakaret"},
+    )
+
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE Users SET role = 'admin' WHERE email = 'ikbal.acar@ornek.com'")
+        db.commit()
+        ilan_rapor_id = int(
+            db.execute("SELECT id FROM Reports WHERE reason = 'Sahte ürün'").fetchone()["id"]
+        )
+        uye_rapor_id = int(
+            db.execute("SELECT id FROM Reports WHERE reason = 'Hakaret'").fetchone()["id"]
+        )
+
+    assert client.post("/admin/reports/9999/remove-listing").status_code == 404
+    assert client.post(f"/admin/reports/{uye_rapor_id}/remove-listing").status_code == 400
+
+    kaldir = client.post(f"/admin/reports/{ilan_rapor_id}/remove-listing")
+    assert kaldir.status_code == 302
+
+    banla = client.post(
+        f"/admin/users/{satici_id}/toggle-ban",
+        data={"duration": "1", "report_id": str(uye_rapor_id)},
+    )
+    assert banla.status_code == 302
+
+    with app.app_context():
+        db = get_db()
+        ilan = db.execute("SELECT status FROM Listings WHERE id = ?", (ilan_id,)).fetchone()
+        satici = db.execute(
+            "SELECT is_banned, banned_until FROM Users WHERE id = ?",
+            (satici_id,),
+        ).fetchone()
+        rapor1 = db.execute("SELECT status FROM Reports WHERE id = ?", (ilan_rapor_id,)).fetchone()
+        rapor2 = db.execute("SELECT status FROM Reports WHERE id = ?", (uye_rapor_id,)).fetchone()
+        assert ilan["status"] == "removed"
+        assert satici["is_banned"] == 1
+        assert satici["banned_until"] is not None
+        assert rapor1["status"] == "resolved"
+        assert rapor2["status"] == "resolved"

@@ -2,6 +2,7 @@ import sqlite3
 
 from flask import Blueprint, render_template, request, session
 
+from app.constants import TURKIYE_ILLERI
 from app.db import get_db
 
 bp = Blueprint("search", __name__)
@@ -142,4 +143,4 @@ def index() -> str:
         sort=request.args.get("sort", "newest"),
         user_id=user_id,
     )
-    return render_template("index.html", listings=listings)
+    return render_template("index.html", listings=listings, cities=TURKIYE_ILLERI)

@@ -5,12 +5,11 @@
 <div class="section-header">
   <div>
     <h1 class="section-title">Yönetim Paneli</h1>
-    <p class="field-hint">Kullanıcı satış raporları, kategoriler, sohbet yasaklı kelime filtresi ve şikayet yönetimi</p>
+    <p class="field-hint">Kullanıcı satış raporları, kategoriler, sohbet yasaklı kelime filtresi, engellenen mesajlar ve şikayet yönetimi</p>
   </div>
   <span class="badge badge-green">Yönetici Yetkisi (Admin)</span>
 </div>
 
-<!-- Hızlı Geçiş Menüsü -->
 <nav class="admin-nav-pills" aria-label="Admin bölümleri">
   <a href="#ozet">Özet KPI</a>
   <a href="#kullanicilar">Kullanıcı Satış Raporları</a>
@@ -18,9 +17,9 @@
   <a href="#kategori-rapor">Kategori Satışları</a>
   <a href="#yasakli-kelimeler">Yasaklı Kelimeler</a>
   <a href="#sikayetler">Şikayetler</a>
+  <a href="#engellenen-mesajlar">Engellenen Mesajlar</a>
 </nav>
 
-<!-- Özet KPI Kartları -->
 <div class="stats-grid" id="ozet">
   <div class="stat-box dark">
     <div class="stat-label">Toplam Kullanıcı</div>
@@ -44,7 +43,6 @@
   </div>
 </div>
 
-<!-- 1. Kullanıcı Satış Raporları & Engelleme Yönetimi -->
 <div class="card" id="kullanicilar">
   {% set active_filter = request.args.get('filter', 'all') %}
   <div class="section-header" style="margin-bottom:12px;">
@@ -89,17 +87,32 @@
             <td><strong>{{ "{:,.0f}".format(u.total_sales or 0)|replace(",", ".") }} ₺</strong></td>
             <td>★ {{ u.avg_rating or '-' }}</td>
             <td>
-              <span class="badge {{ 'badge-danger' if u.is_banned else 'badge-green' }}">
-                {{ 'Engelli' if u.is_banned else 'Aktif' }}
-              </span>
+              {% if u.is_banned %}
+                <span class="badge badge-danger">
+                  {{ 'Süreli (' ~ u.banned_until[:16] ~ ')' if u.banned_until else 'Kalıcı Engelli' }}
+                </span>
+              {% else %}
+                <span class="badge badge-green">Aktif</span>
+              {% endif %}
             </td>
             <td>
               {% if u.role != 'admin' %}
-                <form action="/admin/users/{{ u.id }}/toggle-ban" method="POST">
-                  <button type="submit" class="btn {{ 'btn-outline' if u.is_banned else 'btn-danger' }} btn-sm">
-                    {{ 'Engeli Kaldır' if u.is_banned else 'Hesabı Engelle' }}
-                  </button>
-                </form>
+                {% if u.is_banned %}
+                  <form action="/admin/users/{{ u.id }}/toggle-ban" method="POST">
+                    <input type="hidden" name="duration" value="unban">
+                    <button type="submit" class="btn btn-outline btn-sm">Engeli Kaldır</button>
+                  </form>
+                {% else %}
+                  <form action="/admin/users/{{ u.id }}/toggle-ban" method="POST" style="display:flex; gap:6px; align-items:center;">
+                    <select name="duration" aria-label="Ban süresi" style="width:auto; padding:5px 8px; font-size:0.82rem;">
+                      <option value="1">1 Gün</option>
+                      <option value="7">7 Gün</option>
+                      <option value="30">30 Gün</option>
+                      <option value="permanent">Kalıcı</option>
+                    </select>
+                    <button type="submit" class="btn btn-danger btn-sm">Engelle</button>
+                  </form>
+                {% endif %}
               {% else %}
                 <span class="badge badge-green">Admin</span>
               {% endif %}
@@ -114,7 +127,6 @@
 </div>
 
 <div class="detail-grid">
-  <!-- 2. Kategori Oluşturma & Kategori Satış Raporu -->
   <div>
     <div class="card" id="kategoriler">
       <h2 class="card-title" style="margin-bottom:12px;">Yeni Kategori Oluştur &amp; Yönet</h2>
@@ -178,7 +190,6 @@
     </div>
   </div>
 
-  <!-- 3. Sohbet Yasaklı Kelime Filtresi & Şikayetler -->
   <div>
     <div class="card" id="yasakli-kelimeler">
       <div class="section-header" style="margin-bottom:10px;">
@@ -214,7 +225,7 @@
               <th>Hedef</th>
               <th>Neden</th>
               <th>Durum</th>
-              <th>İşlem</th>
+              <th>İşlemler</th>
             </tr>
           </thead>
           <tbody>
@@ -223,16 +234,41 @@
                 <td>
                   {% if rep.target_type == 'listing' %}
                     <a href="/listings/{{ rep.target_id }}" style="font-weight:600; color:var(--erik-primary);">İlan #{{ rep.target_id }}</a>
+                    {% if rep.listing_title %}
+                      <div style="font-size:0.8rem; color:var(--text-muted);">{{ rep.listing_title }}</div>
+                    {% endif %}
                   {% else %}
                     <a href="/sellers/{{ rep.target_id }}" style="font-weight:600; color:var(--erik-primary);">Kullanıcı #{{ rep.target_id }}</a>
+                    {% if rep.action_user_name %}
+                      <div style="font-size:0.8rem; color:var(--text-muted);">{{ rep.action_user_name }}</div>
+                    {% endif %}
                   {% endif %}
                 </td>
                 <td>{{ rep.reason }}</td>
-                <td><span class="badge badge-pending">{{ rep.status }}</span></td>
+                <td><span class="badge badge-pending">Açık</span></td>
                 <td>
-                  <form action="/admin/reports/{{ rep.id }}/resolve" method="POST">
-                    <button type="submit" class="btn btn-primary btn-sm">Çözüldü</button>
-                  </form>
+                  <div style="display:flex; flex-direction:column; gap:6px;">
+                    {% if rep.target_type == 'listing' and rep.listing_status != 'removed' %}
+                      <form action="/admin/reports/{{ rep.id }}/remove-listing" method="POST">
+                        <button type="submit" class="btn btn-danger btn-sm">İlanı Kaldır</button>
+                      </form>
+                    {% endif %}
+                    {% if rep.action_user_id and rep.action_user_role != 'admin' %}
+                      <form action="/admin/users/{{ rep.action_user_id }}/toggle-ban" method="POST" style="display:flex; gap:4px; align-items:center;">
+                        <input type="hidden" name="report_id" value="{{ rep.id }}">
+                        <select name="duration" aria-label="Şikayet ban süresi" style="width:auto; padding:4px 6px; font-size:0.78rem;">
+                          <option value="1">1 Gün</option>
+                          <option value="7">7 Gün</option>
+                          <option value="30">30 Gün</option>
+                          <option value="permanent">Kalıcı</option>
+                        </select>
+                        <button type="submit" class="btn btn-danger btn-sm">Banla</button>
+                      </form>
+                    {% endif %}
+                    <form action="/admin/reports/{{ rep.id }}/resolve" method="POST">
+                      <button type="submit" class="btn btn-primary btn-sm">Çözüldü</button>
+                    </form>
+                  </div>
                 </td>
               </tr>
             {% else %}
@@ -242,6 +278,64 @@
         </table>
       </div>
     </div>
+  </div>
+</div>
+
+<div class="card" id="engellenen-mesajlar">
+  <div class="section-header" style="margin-bottom:12px;">
+    <h2 class="card-title">Filtrelenen / Engellenen Sohbet Mesajları</h2>
+    <span class="badge badge-danger">{{ filtered_messages|length if filtered_messages else 0 }} kayıt</span>
+  </div>
+  <div class="table-wrap">
+    <table data-testid="admin-filtered-messages-table">
+      <thead>
+        <tr>
+          <th>Gönderen</th>
+          <th>İlan</th>
+          <th>Filtrelenen İçerik</th>
+          <th>Tarih</th>
+          <th>İşlem</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for msg in filtered_messages %}
+          <tr>
+            <td>
+              <strong>{{ msg.sender_name }}</strong>
+              <div style="font-size:0.8rem; color:var(--text-muted);">{{ msg.sender_email }}</div>
+            </td>
+            <td>
+              {% if msg.listing_id %}
+                <a href="/listings/{{ msg.listing_id }}">{{ msg.listing_title or ('İlan #' ~ msg.listing_id) }}</a>
+              {% else %}
+                <span style="color:var(--text-muted);">-</span>
+              {% endif %}
+            </td>
+            <td>{{ msg.body }}</td>
+            <td>{{ msg.created_at }}</td>
+            <td>
+              {% if msg.sender_role == 'admin' %}
+                <span class="badge badge-green">Admin</span>
+              {% elif msg.sender_is_banned %}
+                <span class="badge badge-danger">Engelli</span>
+              {% else %}
+                <form action="/admin/users/{{ msg.sender_id }}/toggle-ban" method="POST" style="display:flex; gap:6px; align-items:center;">
+                  <select name="duration" aria-label="Mesaj ban süresi" style="width:auto; padding:5px 8px; font-size:0.82rem;">
+                    <option value="1">1 Gün</option>
+                    <option value="7">7 Gün</option>
+                    <option value="30">30 Gün</option>
+                    <option value="permanent">Kalıcı</option>
+                  </select>
+                  <button type="submit" class="btn btn-danger btn-sm">Banla</button>
+                </form>
+              {% endif %}
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="5" style="text-align:center; color:var(--text-muted);">Henüz filtrelenmiş mesaj yok.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
   </div>
 </div>
 {% endblock %}

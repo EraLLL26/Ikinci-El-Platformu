@@ -1,4 +1,6 @@
+import sqlite3
 from collections.abc import Callable
+from datetime import datetime
 from functools import wraps
 from typing import Any
 
@@ -18,6 +20,31 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from app import db
 
 bp = Blueprint("auth", __name__)
+
+
+def _ban_aktif_mi(database: sqlite3.Connection, user: sqlite3.Row) -> bool:
+    if user["is_banned"] == 0:
+        return False
+
+    banned_until = user["banned_until"]
+    if not banned_until:
+        return True
+
+    bitis = datetime.fromisoformat(str(banned_until))
+    if bitis <= datetime.now():
+        database.execute(
+            "UPDATE Users SET is_banned = 0, banned_until = NULL WHERE id = ?",
+            (user["id"],),
+        )
+        database.commit()
+        return False
+    return True
+
+
+def _ban_mesaji(user: sqlite3.Row) -> str:
+    if user["is_banned"] == 1 and user["banned_until"]:
+        return f"Hesabınız {user['banned_until']} tarihine kadar askıya alınmıştır."
+    return "Hesabınız askıya alınmış veya pasif durumdadır."
 
 
 def login_required(view: Callable[..., Any]) -> Callable[..., Any]:
@@ -54,18 +81,18 @@ def oturumdaki_kullaniciyi_yukle() -> None:
 
     database = db.get_db()
     user = database.execute(
-        """
-        SELECT * FROM Users
-        WHERE id = ? AND is_active = 1 AND is_banned = 0
-        """,
+        "SELECT * FROM Users WHERE id = ? AND is_active = 1",
         (user_id,),
     ).fetchone()
 
-    if user is None:
+    if user is None or _ban_aktif_mi(database, user):
         session.clear()
         g.user = None
-    else:
-        g.user = user
+        return
+
+    if user["is_banned"] == 1:
+        user = database.execute("SELECT * FROM Users WHERE id = ?", (user_id,)).fetchone()
+    g.user = user
 
 
 def kullanici_adi_uret(email: str) -> str:
@@ -182,8 +209,8 @@ def login() -> Any:
             flash("E-posta adresi veya şifre hatalı.", "danger")
             return render_template("login.html"), 401
 
-        if user["is_banned"] == 1 or user["is_active"] == 0:
-            flash("Hesabınız askıya alınmış veya pasif durumdadır.", "danger")
+        if user["is_active"] == 0 or _ban_aktif_mi(database, user):
+            flash(_ban_mesaji(user), "danger")
             return render_template("login.html"), 403
 
         session.clear()

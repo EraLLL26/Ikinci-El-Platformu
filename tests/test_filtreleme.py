@@ -1,6 +1,7 @@
 from flask import Flask
 from flask.testing import FlaskClient
 
+from app.constants import TURKIYE_ILLERI
 from app.db import get_db
 
 
@@ -107,3 +108,15 @@ def test_gecersiz_fiyat_parametreleri_hata_vermez(app: Flask, client: FlaskClien
 
     assert yanit.status_code == 200
     assert "MSI 24 İnç Monitör" in html
+
+
+def test_ana_sayfada_81_il_secenekleri_listelenir(client: FlaskClient) -> None:
+    assert len(TURKIYE_ILLERI) == 81
+    yanit = client.get("/?city=Konya")
+    html = yanit.get_data(as_text=True)
+
+    assert yanit.status_code == 200
+    assert '<select id="f-city" name="city">' in html
+    assert "Afyonkarahisar" in html
+    assert "Konya" in html
+    assert "Zonguldak" in html

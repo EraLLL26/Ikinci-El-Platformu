@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS Users (
     role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin')),
     is_active INTEGER NOT NULL DEFAULT 1,
     is_banned INTEGER NOT NULL DEFAULT 0,
+    banned_until TEXT,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -201,11 +202,18 @@ def _messages_is_filtered_ekle(db: sqlite3.Connection) -> None:
         db.execute("ALTER TABLE Messages ADD COLUMN is_filtered INTEGER NOT NULL DEFAULT 0")
 
 
+def _users_banned_until_ekle(db: sqlite3.Connection) -> None:
+    sutunlar = {str(row["name"]) for row in db.execute("PRAGMA table_info(Users)").fetchall()}
+    if "banned_until" not in sutunlar:
+        db.execute("ALTER TABLE Users ADD COLUMN banned_until TEXT")
+
+
 def init_db() -> None:
     db = get_db()
     db.executescript(SCHEMA_SQL)
     _favorites_sort_order_ekle(db)
     _messages_is_filtered_ekle(db)
+    _users_banned_until_ekle(db)
     db.executemany(
         "INSERT OR IGNORE INTO Categories (name, slug, color) VALUES (?, ?, ?)",
         DEFAULT_CATEGORIES,

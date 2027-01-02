@@ -92,3 +92,43 @@ def test_eski_veritabanina_is_filtered_sutunu_eklenir(tmp_path: Path) -> None:
     baglanti.close()
 
     assert "is_filtered" in sutunlar
+
+
+def test_admin_engellenen_mesajlari_goruntuler(app: Flask, client: FlaskClient) -> None:
+    _admin_giris_yap(app, client)
+
+    with app.app_context():
+        db = get_db()
+        db.execute(
+            "INSERT INTO Users (username, email, password_hash, full_name) "
+            "VALUES ('mesajci', 'mesajci@ornek.com', 'hash', 'Kural İhlali Yapan')"
+        )
+        gonderen_id = int(
+            db.execute("SELECT id FROM Users WHERE username = 'mesajci'").fetchone()["id"]
+        )
+        admin_id = int(
+            db.execute("SELECT id FROM Users WHERE email = 'ikbal.acar@ornek.com'").fetchone()["id"]
+        )
+        kat_id = int(db.execute("SELECT id FROM Categories LIMIT 1").fetchone()["id"])
+        ilan_id = db.execute(
+            "INSERT INTO Listings (seller_id, category_id, title, description, price, status) "
+            "VALUES (?, ?, 'Filtreli Sohbet İlanı', 'Açıklama metni', 1500, 'active')",
+            (admin_id, kat_id),
+        ).lastrowid
+        assert ilan_id is not None
+        sohbet_id = db.execute(
+            "INSERT INTO Conversations (listing_id, buyer_id, seller_id) VALUES (?, ?, ?)",
+            (ilan_id, gonderen_id, admin_id),
+        ).lastrowid
+        assert sohbet_id is not None
+        db.execute(
+            "INSERT INTO Messages (conversation_id, sender_id, body, is_filtered) "
+            "VALUES (?, ?, 'Önce *** atar mısın?', 1)",
+            (sohbet_id, gonderen_id),
+        )
+        db.commit()
+
+    html = client.get("/admin").get_data(as_text=True)
+    assert "Kural İhlali Yapan" in html
+    assert "Önce *** atar mısın?" in html
+    assert "Filtreli Sohbet İlanı" in html
